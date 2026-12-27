@@ -108,3 +108,47 @@ test("phone reload preserves a walk but not across scopes or after confirmation"
   await page.reload({ waitUntil: "networkidle" });
   assert.equal(await notes.inputValue(), "");
 });
+
+test("backup expiry removes the recovery prompt but keeps a live walk saveable", async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true });
+  page.setDefaultTimeout(10000);
+  const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  await page.clock.install();
+  await page.goto("/walks/new", { waitUntil: "networkidle" });
+  const notes = page.getByLabel("Notes");
+  await notes.fill("Unopened");
+  await page.reload({ waitUntil: "networkidle" });
+  await page.getByText("Resume walk").waitFor();
+  await page.clock.fastForward(31 * 60_000);
+  assert.equal(await notes.inputValue(), "");
+
+  await notes.fill("Active walk");
+  await page.route("**/api/analyze", route => route.abort());
+  await click("Add photos");
+  await page.setInputFiles("input[type=file]", { name: "live.png", mimeType: "image/png", buffer: png });
+  await click("Read photos");
+  await page.getByText("Save unreviewed walk").waitFor();
+  await page.clock.fastForward(31 * 60_000);
+  await page.waitForFunction(() => !sessionStorage.getItem("hivis.walk.v1"));
+  assert.equal(await page.getByText("Save unreviewed walk").count(), 1, "expiry erased the active walk");
+  await page.getByText(/backup expired/i).waitFor();
+  let original = "";
+  await page.route("**/walks/new", async route => {
+    const id = route.request().postDataBuffer()?.toString().match(/"submissionId":"([a-f0-9]{32})"/)?.[1];
+    assert.ok(id);
+    if (!original) {
+      original = id;
+      return route.abort();
+    }
+    assert.equal(id, original);
+    return route.continue();
+  });
+  await click("Save unreviewed walk");
+  await page.getByText("Retry save").waitFor();
+  assert.equal(await page.evaluate(() => sessionStorage.getItem("hivis.walk.v1")), null);
+  await click("Retry save");
+  await page.getByText("Active walk", { exact: true }).waitFor();
+  await page.getByAltText("live.png").waitFor();
+});

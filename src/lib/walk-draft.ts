@@ -101,7 +101,7 @@ export function expireWalk(scope?: string, includeDemo = false) {
   const wrongSession = scope !== undefined && saved.scope !== scope && !(includeDemo && saved.scope === "demo:" + scope);
   if (saved.expires <= Date.now() || wrongSession) {
     clearWalk();
-    window.dispatchEvent(new Event("walk-expired"));
+    window.dispatchEvent(new Event(wrongSession ? "walk-reset" : "walk-backup-expired"));
   }
 }
 

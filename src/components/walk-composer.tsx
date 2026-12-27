@@ -32,9 +32,9 @@ export function WalkComposer(props: Props) {
   const scope = props.scope ?? "demo:" + session;
   const [version, reset] = useState(0);
   useEffect(() => {
-    const expire = () => reset(v => v + 1);
-    window.addEventListener("walk-expired", expire);
-    return () => window.removeEventListener("walk-expired", expire);
+    const restart = () => reset(v => v + 1);
+    window.addEventListener("walk-reset", restart);
+    return () => window.removeEventListener("walk-reset", restart);
   }, []);
   if (!session || (!props.demo && session !== scope)) return null;
   return <Recovery key={scope + version} {...props} scope={scope} />;
@@ -73,12 +73,23 @@ function Recovery(props: Props & { scope: string }) {
     setResume(false);
   }
 
+  const awaitingResume = Boolean(initial && !resume && !initial.pending);
+  useEffect(() => {
+    if (!awaitingResume) return;
+    function dismiss() {
+      setInitial(null);
+      setPreviews([]);
+    }
+    window.addEventListener("walk-backup-expired", dismiss);
+    return () => window.removeEventListener("walk-backup-expired", dismiss);
+  }, [awaitingResume]);
+
   if (initial === undefined) return null;
-  if (initial && !resume && !initial.pending) {
+  if (initial && awaitingResume) {
     return (
       <section className="mx-auto grid max-w-md gap-4">
         <p>There’s an unfinished walk in this tab.</p>
-        <button type="button" className="h-10 rounded-lg bg-primary font-medium text-primary-foreground" onClick={() => setResume(true)}>Resume walk</button>
+        <button type="button" className="h-10 rounded-lg bg-primary font-medium text-primary-foreground" onClick={() => initial.expires <= Date.now() ? discard() : setResume(true)}>Resume walk</button>
         <button type="button" className="h-10 rounded-lg border" onClick={discard}>Discard draft</button>
       </section>
     );
@@ -118,11 +129,16 @@ function Editor({ limits, sites, crew, conductedBy, demo, basePath, scope, initi
   const [saving, setSaving] = useState(false);
 
   const sizeError = photoError(files, limits);
-  const [warning, setWarning] = useState(false);
+  const [warning, setWarning] = useState("");
   const mounted = useRef(false);
   useLayoutEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; };
+    const expire = () => setWarning("Draft backup expired.");
+    window.addEventListener("walk-backup-expired", expire);
+    return () => {
+      mounted.current = false;
+      window.removeEventListener("walk-backup-expired", expire);
+    };
   }, []);
   const lastFiles = useRef(files);
   const writing = useRef<Promise<void> | null>(null);
@@ -138,18 +154,18 @@ function Editor({ limits, sites, crew, conductedBy, demo, basePath, scope, initi
     const write = storeWalk(scope, fields, sizeError ? [] : files, changed).catch(() => {
       if (!mounted.current || lastFiles.current !== files) return;
       clearWalk();
-      setWarning(true);
+      setWarning("Draft backup unavailable.");
     });
     if (changed) writing.current = write;
   }, [fields, files, scope, initial, warning, sizeError]);
 
   function discard() {
     clearWalk();
-    window.dispatchEvent(new Event("walk-expired"));
+    window.dispatchEvent(new Event("walk-reset"));
   }
 
   const notice = warning
-    ? <p role="alert">Draft backup unavailable. Keep this tab open until the walk saves.</p>
+    ? <p role="alert">{warning} Keep this tab open until the walk saves.</p>
     : <p className="text-sm text-muted-foreground">Drafts stay in this tab for up to 30 minutes. Discard before sharing this device.</p>;
   const discardButton = <button type="button" disabled={saving || reading} className="h-10 rounded-lg border px-4 text-sm" onClick={discard}>Discard draft</button>;
 
@@ -284,7 +300,7 @@ function Editor({ limits, sites, crew, conductedBy, demo, basePath, scope, initi
       await storeWalk(scope, { ...fields, pending }, files, false);
     } catch {
       clearWalk();
-      setWarning(true);
+      setWarning("Draft backup unavailable.");
     }
   }
 
