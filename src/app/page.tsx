@@ -73,7 +73,7 @@ export default function Home() {
 
   function downloadLog() {
     if (!analysis) return;
-    const log = `CONSTRUCTION SITE SAFETY INCIDENT LOG\n${"=".repeat(40)}\nDate: ${new Date().toISOString()}\nSafety Score: ${analysis.safetyScore}/100\n\nVIOLATIONS FOUND: ${analysis.violations.length}\n${analysis.violations.map((v, i) => `\n${i + 1}. [${v.severity.toUpperCase()}] ${v.type}\n   Description: ${v.description}\n   Location: ${v.location}\n   Recommendation: ${v.recommendation}`).join("")}\n\nIMMEDIATE ACTIONS REQUIRED:\n${analysis.immediateActions.map((a, i) => `${i + 1}. ${a}`).join("\n")}\n\nFORMAL LOG ENTRY:\n${analysis.incidentLogEntry}`;
+    const log = `FOREMANWALK SAFETY WALK LOG\n${"=".repeat(40)}\nDate: ${new Date().toISOString()}\nSafety Score: ${analysis.safetyScore}/100\n\nVIOLATIONS FOUND: ${analysis.violations.length}\n${analysis.violations.map((v, i) => `\n${i + 1}. [${v.severity.toUpperCase()}] ${v.type}\n   Description: ${v.description}\n   Location: ${v.location}\n   Recommendation: ${v.recommendation}`).join("")}\n\nIMMEDIATE ACTIONS REQUIRED:\n${analysis.immediateActions.map((a, i) => `${i + 1}. ${a}`).join("\n")}\n\nFORMAL LOG ENTRY:\n${analysis.incidentLogEntry}`;
     const blob = new Blob([log], { type: "text/plain" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -90,8 +90,8 @@ export default function Home() {
         <div className="max-w-5xl mx-auto flex items-center gap-3">
           <div className="w-8 h-8 bg-yellow-500 rounded-lg flex items-center justify-center text-slate-900 text-sm font-bold">!</div>
           <div>
-            <h1 className="text-lg font-semibold">Construction Site Safety Agent</h1>
-            <p className="text-xs text-slate-400">AI-powered PPE and hazard detection</p>
+            <h1 className="text-lg font-semibold">ForemanWalk</h1>
+            <p className="text-xs text-slate-400">Guided safety walks for small contractors: photo-based PPE and hazard checks you can run from a phone</p>
           </div>
         </div>
       </header>
@@ -139,7 +139,7 @@ export default function Home() {
               </Card>
               <Card className="bg-slate-800 border-slate-700 text-center py-6">
                 <div className="text-4xl font-bold text-green-400">{analysis.compliantItems.length}</div>
-                <div className="text-slate-400 text-sm mt-1">Compliant Items</div>
+                <div className="text-slate-400 text-sm mt-1">Items Passed</div>
               </Card>
             </div>
 

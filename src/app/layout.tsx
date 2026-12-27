@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Construction Site Safety Agent",
-  description: "AI-powered PPE and hazard detection for construction sites",
+  title: "ForemanWalk",
+  description: "Guided safety walks for small contractors: photo-based PPE and hazard checks a foreman can run from a phone",
 };
 
 export default function RootLayout({
