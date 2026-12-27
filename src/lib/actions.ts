@@ -182,6 +182,10 @@ export async function updateFindingStatus(findingId: string, status: FindingStat
   if ("error" in who) return who;
   const store = getStore({ memory: who.memory });
   const updated = await store.updateFindingStatus(who.orgId, findingId, status);
+  if (updated === "unfinished_actions") {
+    refresh();
+    return { ok: false, error: "Close all corrective actions before closing this finding." };
+  }
   if (!updated) return { ok: false, error: "That finding is not on this company." };
   refresh();
   return { ok: true };

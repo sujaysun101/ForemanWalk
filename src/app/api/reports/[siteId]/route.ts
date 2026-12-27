@@ -3,6 +3,7 @@ import { shiftDate } from "@/lib/dates";
 import { buildSafetyReport } from "@/lib/pdf";
 import { DEMO_ORG_ID } from "@/lib/brand";
 import { demoCookieAllowed, getAppSession } from "@/lib/session";
+import { loadFindingsAndActions } from "@/lib/load";
 import { getStore } from "@/lib/store";
 
 export const runtime = "nodejs";
@@ -27,10 +28,9 @@ export async function GET(request: NextRequest, context: { params: Promise<{ sit
     return NextResponse.json({ error: "Use a start date and an end date." }, { status: 400 });
   }
 
-  const [walks, findings, actions, crew] = await Promise.all([
+  const [walks, { findings, actions }, crew] = await Promise.all([
     store.listWalks(orgId, site.id),
-    store.listFindings(orgId, site.id),
-    store.listActions(orgId, site.id),
+    loadFindingsAndActions(store, orgId, site.id),
     store.listCrew(orgId),
   ]);
   const inRange = new Set(walks.filter((walk) => walk.walkedOn >= from && walk.walkedOn <= to).map((walk) => walk.id));

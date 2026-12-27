@@ -11,6 +11,7 @@ import type {
   FindingStatus,
   NewWalkInput,
   Photo,
+  PhotoStorage,
   Site,
   Walk,
 } from "@/lib/types";
@@ -65,6 +66,11 @@ export const memoryStore = {
   async getWalk(orgId: string, walkId: string): Promise<Walk | null> {
     const walk = state().walks.find((item) => item.orgId === orgId && item.id === walkId);
     return walk ? clone(walk) : null;
+  },
+
+  async getPhotoStorage(orgId: string, url: string): Promise<PhotoStorage | null> {
+    const matches = state().photos.filter((photo) => photo.url === url);
+    return matches.length === 1 && matches[0].orgId === orgId ? matches[0].storage : null;
   },
 
   async listPhotos(orgId: string, walkId?: string): Promise<Photo[]> {
@@ -178,9 +184,14 @@ export const memoryStore = {
   },
 
   async updateAction(orgId: string, actionId: string, patch: ActionPatch): Promise<CorrectiveAction | null> {
-    const action = state().actions.find((item) => item.orgId === orgId && item.id === actionId);
+    const db = state();
+    const action = db.actions.find((item) => item.orgId === orgId && item.id === actionId);
     if (!action) return null;
     if (patch.status) {
+      if (action.status !== "closed" || patch.status !== "closed") {
+        const finding = db.findings.find((item) => item.orgId === orgId && item.id === action.findingId);
+        if (finding) finding.status = "open";
+      }
       action.status = patch.status;
       action.closedOn = patch.status === "closed" ? (patch.closedOn ?? todayIso()) : null;
     }
@@ -190,9 +201,12 @@ export const memoryStore = {
     return clone(action);
   },
 
-  async updateFindingStatus(orgId: string, findingId: string, status: FindingStatus): Promise<Finding | null> {
+  async updateFindingStatus(orgId: string, findingId: string, status: FindingStatus): Promise<Finding | "unfinished_actions" | null> {
     const finding = state().findings.find((item) => item.orgId === orgId && item.id === findingId);
     if (!finding) return null;
+    if (status === "closed" && state().actions.some(
+      (item) => item.orgId === orgId && item.findingId === findingId && item.status !== "closed",
+    )) return "unfinished_actions";
     finding.status = status;
     return clone(finding);
   },
