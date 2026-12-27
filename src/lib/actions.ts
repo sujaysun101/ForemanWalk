@@ -59,12 +59,12 @@ export async function saveWalk(formData: FormData): Promise<ActionResult | void>
   const site = await store.getSite(who.orgId, parsed.data.siteId);
   if (!site) return { ok: false, error: "That site is not on this company." };
   const crew = await store.listCrew(who.orgId);
-  const crewIds = new Set(crew.map((member) => member.id));
+  const leadIds = new Set(crew.filter((member) => member.role === "crew_lead").map((member) => member.id));
 
   for (const finding of parsed.data.findings) {
     if (finding.photoIndex >= files.length) return { ok: false, error: "A finding points at a photo that was not uploaded." };
-    if (finding.action && !crewIds.has(finding.action.assigneeId)) {
-      return { ok: false, error: "Assign each action to someone on the crew." };
+    if (finding.action && !leadIds.has(finding.action.assigneeId)) {
+      return { ok: false, error: "Assign each action to a crew lead." };
     }
     if (finding.action && !isIsoDate(finding.action.dueOn)) return { ok: false, error: "Check the due dates." };
   }
