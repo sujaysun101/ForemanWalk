@@ -44,11 +44,13 @@ type ShellProps = {
 
 export function AppShell({ companyName, userName, demo, clerkReady, basePath, sites, children }: ShellProps) {
   const pathname = usePathname();
-  const [open, setOpen] = useState(false);
-  const [openPath, setOpenPath] = useState("");
+  const [openPath, setOpenPath] = useState<string | null>(null);
   const [palette, setPalette] = useState(false);
   const reduce = useReducedMotion();
-  const menuOpen = open && openPath === pathname;
+
+  if (openPath !== null && openPath !== pathname) {
+    setOpenPath(null);
+  }
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -85,10 +87,7 @@ export function AppShell({ companyName, userName, demo, clerkReady, basePath, si
               type="button"
               className="rounded-lg p-2 lg:hidden"
               aria-label="Open menu"
-              onClick={() => {
-                setOpenPath(pathname);
-                setOpen(true);
-              }}
+              onClick={() => setOpenPath(pathname)}
             >
               <Menu className="size-5" />
             </button>
@@ -137,11 +136,11 @@ export function AppShell({ companyName, userName, demo, clerkReady, basePath, si
         </div>
       </div>
 
-      {menuOpen ? (
+      {openPath === pathname ? (
         <div className="fixed inset-0 z-40 lg:hidden">
-          <button className="absolute inset-0 bg-ink/50" aria-label="Close menu" onClick={() => setOpen(false)} />
+          <button className="absolute inset-0 bg-ink/50" aria-label="Close menu" onClick={() => setOpenPath(null)} />
           <div className="absolute inset-y-0 left-0 flex w-72 flex-col bg-ink text-white">
-            <button type="button" className="absolute top-3 right-3 rounded-lg p-2" aria-label="Close menu" onClick={() => setOpen(false)}>
+            <button type="button" className="absolute top-3 right-3 rounded-lg p-2" aria-label="Close menu" onClick={() => setOpenPath(null)}>
               <X className="size-4" />
             </button>
             <SidebarContent
