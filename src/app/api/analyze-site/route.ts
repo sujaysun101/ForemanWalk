@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
           },
           {
             type: "text",
-            text: `You are a certified construction site safety inspector. Analyze this image and return a JSON object with this exact structure:
+            text: `You are a construction site safety reviewer. Analyze this image and return a JSON object with this exact structure:
 {
   "safetyScore": 85,
   "violations": [
