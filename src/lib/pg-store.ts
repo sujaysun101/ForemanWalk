@@ -201,6 +201,7 @@ export function createPostgresStore(): Store {
           description: finding.description,
           boundingDescription: finding.boundingDescription,
           oshaCategory: finding.oshaCategory,
+          suggestedAction: finding.suggestedAction ?? null,
           status: "open",
           sample: finding.sample,
           createdAt: now,

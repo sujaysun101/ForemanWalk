@@ -78,6 +78,7 @@ export const findings = pgTable(
     description: text("description").notNull(),
     boundingDescription: text("bounding_description").notNull(),
     oshaCategory: text("osha_category").notNull(),
+    suggestedAction: text("suggested_action"),
     status: text("status").notNull(),
     sample: boolean("sample").notNull().default(false),
     createdAt: text("created_at").notNull(),

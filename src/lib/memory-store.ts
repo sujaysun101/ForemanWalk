@@ -166,6 +166,7 @@ export const memoryStore = {
         description: finding.description,
         boundingDescription: finding.boundingDescription,
         oshaCategory: finding.oshaCategory,
+        suggestedAction: finding.suggestedAction ?? null,
         status: "open",
         sample: finding.sample,
         createdAt: now,

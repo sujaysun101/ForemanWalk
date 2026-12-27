@@ -76,6 +76,7 @@ export type Finding = {
   description: string;
   boundingDescription: string;
   oshaCategory: string;
+  suggestedAction?: string | null;
   status: FindingStatus;
   sample: boolean;
   createdAt: string;
@@ -133,6 +134,7 @@ export type NewFindingInput = {
   description: string;
   boundingDescription: string;
   oshaCategory: string;
+  suggestedAction?: string | null;
   sample: boolean;
   action: {
     title: string;

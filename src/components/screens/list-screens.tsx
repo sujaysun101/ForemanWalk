@@ -261,7 +261,6 @@ export function WalkScreen({
   const findings = data.findings.filter((finding) => finding.walkId === walk.id);
   const crewName = new Map(data.crew.map((member) => [member.id, member.name]));
   const sample = findings.some((finding) => finding.sample);
-  const assigned = new Set(data.actions.map((action) => action.findingId));
   const leads = data.crew
     .filter((member) => member.role === "crew_lead")
     .sort((a, b) => Number(b.siteId === walk.siteId) - Number(a.siteId === walk.siteId))
@@ -318,18 +317,22 @@ export function WalkScreen({
                   <FindingStatusButton id={finding.id} status={finding.status} demo={demo} />
                 )}
               </div>
-              {finding.status === "open" && !assigned.has(finding.id) ? (
+              {finding.status === "open" && !linked.length ? (
                 leads.length ? (
                   <AssignmentForm
                     findingId={finding.id}
+                    suggestedAction={finding.suggestedAction ?? ""}
                     leads={leads}
                     dueOn={shiftDate(finding.severity === "critical" || finding.severity === "high" ? 2 : 5)}
                     demo={demo}
                   />
                 ) : (
-                  <p className="mt-3 text-sm text-muted-foreground">
-                    <Link href={appHref(basePath, "/crew/new")} className="underline">Add a crew lead</Link> and return to this walk to assign a corrective action.
-                  </p>
+                  <div className="mt-3 grid gap-1 text-sm">
+                    {finding.suggestedAction ? <p>Suggested action: {finding.suggestedAction}</p> : null}
+                    <p className="text-muted-foreground">
+                      <Link href={appHref(basePath, "/crew/new")} className="underline">Add a crew lead</Link> and return to this walk to assign a corrective action.
+                    </p>
+                  </div>
                 )
               ) : null}
             </li>

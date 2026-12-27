@@ -3,6 +3,7 @@ import test from "node:test";
 import { saveWalk } from "../src/lib/actions";
 import { sampleReading } from "../src/lib/ai";
 import { DEMO_ORG_ID } from "../src/lib/brand";
+import { walkPayloadSchema } from "../src/lib/schemas";
 import { memoryStore } from "../src/lib/memory-store";
 
 delete process.env.DATABASE_URL;
@@ -42,12 +43,14 @@ test("a saved finding accepts one new lead assignment only while open", async ()
   const crew = await memoryStore.listCrew(org);
   const leads = crew.filter((member) => member.role === "crew_lead");
   const [sample] = sampleReading(1).findings;
-  const walk = await memoryStore.createWalkBundle(org, {
+  const payload = walkPayloadSchema.parse({
     siteId: site.id, walkedOn: "2026-12-27", conductedBy: "Test walker", weather: "Clear",
-    crewCount: 4, notes: "", summary: "No lead", unreviewed: false, photos: [],
+    crewCount: 4, notes: "", summary: "No lead", unreviewed: false,
     findings: [{ ...sample, sample: true, action: null }],
   });
+  const walk = await memoryStore.createWalkBundle(org, { ...payload, photos: [] });
   const finding = (await memoryStore.listFindings(org)).find((row) => row.walkId === walk.id)!;
+  assert.equal(finding.suggestedAction, sample.suggestedAction);
   const assign = (assigneeId: string, company = org) =>
     memoryStore.assignFinding(company, finding.id, { assigneeId, title: "Fit guardrail", dueOn: "2026-12-28" });
 
@@ -60,6 +63,7 @@ test("a saved finding accepts one new lead assignment only while open", async ()
   assert.deepEqual(await Promise.all([assign(leads[0].id), assign(leads[1].id)]), [true, false]);
   const linked = async () => (await memoryStore.listActions(org)).filter((row) => row.findingId === finding.id);
   const [action] = await linked();
+  assert.equal(action.title, "Fit guardrail");
   assert.equal(action.assigneeId, leads[0].id);
   assert.equal(action.siteId, site.id);
   assert.equal(action.status, "open");

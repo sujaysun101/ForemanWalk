@@ -178,6 +178,7 @@ export function WalkComposer({
           boundingDescription: draft.boundingDescription,
           oshaCategory: draft.oshaCategory,
           sample: draft.sample,
+          suggestedAction: leads.length ? undefined : draft.actionTitle,
           action: leads.length
             ? { title: draft.actionTitle, assigneeId: draft.assigneeId, dueOn: draft.dueOn }
             : null,

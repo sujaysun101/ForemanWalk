@@ -42,7 +42,8 @@ export function ActionStatusSelect({ id, status, demo }: { id: string; status: A
   );
 }
 
-export function AssignmentForm({ findingId, leads, dueOn, demo }: {
+export function AssignmentForm({ findingId, suggestedAction, leads, dueOn, demo }: {
+  suggestedAction: string;
   findingId: string;
   leads: { id: string; name: string; trade: string }[];
   dueOn: string;
@@ -68,7 +69,10 @@ export function AssignmentForm({ findingId, leads, dueOn, demo }: {
     >
       <label className="grid gap-1 sm:col-span-2">
         Corrective action
-        <input name="title" className="field" required minLength={3} maxLength={240} />
+        <textarea name="title" className="field min-h-20 py-2" defaultValue={suggestedAction} required minLength={3} maxLength={240} />
+        {suggestedAction.length > 240 ? (
+          <span className="text-xs text-muted-foreground">Shorten the suggestion to 240 characters before assigning.</span>
+        ) : null}
       </label>
       <label className="grid gap-1">
         Crew lead

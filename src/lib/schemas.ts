@@ -61,6 +61,7 @@ export const walkPayloadSchema = z.object({
         boundingDescription: z.string().trim().min(3).max(300),
         oshaCategory: z.string().trim().min(3).max(180),
         sample: z.boolean().default(false),
+        suggestedAction: findingOutputSchema.shape.suggestedAction.optional(),
         action: actionDraftSchema.nullable(),
       }),
     )
