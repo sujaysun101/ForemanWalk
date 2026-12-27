@@ -23,7 +23,7 @@ function slugify(name: string): string {
   return base || "site";
 }
 
-async function actor(demo: boolean): Promise<{ orgId: string; memory: boolean } | ActionResult> {
+async function actor(demo: boolean): Promise<{ orgId: string; memory: boolean; walkScope?: string } | ActionResult> {
   if (demo) {
     if (!(await demoCookieAllowed())) return { ok: false, error: "Demo saving is unavailable." };
     return { orgId: DEMO_ORG_ID, memory: true };
@@ -31,7 +31,7 @@ async function actor(demo: boolean): Promise<{ orgId: string; memory: boolean } 
   const session = await getAppSession();
   if (!session) return { ok: false, error: "Sign in to save changes." };
   if (!session.orgId) return { ok: false, error: "Choose a company in the header first." };
-  return { orgId: session.orgId, memory: !process.env.DATABASE_URL };
+  return { orgId: session.orgId, walkScope: session.walkScope, memory: !process.env.DATABASE_URL };
 }
 
 function refresh() {
@@ -44,6 +44,9 @@ export async function saveWalk(formData: FormData): Promise<ActionResult | void>
   if ("error" in who) return who;
   const base = formData.get("basePath") === "/demo" ? "/demo" : "";
 
+  if (who.walkScope && formData.get("scope") !== who.walkScope) {
+    return { ok: false, error: "Your session changed. Reload before saving." };
+  }
   let payload: unknown;
   try {
     payload = JSON.parse(String(formData.get("payload") ?? ""));

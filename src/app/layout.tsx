@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Barlow_Condensed, Figtree } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
 import "./globals.css";
+import { WalkCleanup, WalkSessionProvider } from "@/components/walk-session";
 import { Providers } from "@/components/providers";
 import { clerkAppearance, clerkConfigured } from "@/lib/brand";
 
@@ -33,6 +34,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const body = (
     <Providers>
+      <WalkCleanup />
       {children}
     </Providers>
   );
@@ -47,7 +49,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             signInFallbackRedirectUrl="/dashboard"
             signUpFallbackRedirectUrl="/dashboard"
           >
-            {body}
+            <WalkSessionProvider>{body}</WalkSessionProvider>
           </ClerkProvider>
         ) : (
           body
