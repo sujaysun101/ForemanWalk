@@ -12,6 +12,13 @@ async function main() {
       "iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC",
       "base64",
     );
+    await page.goto(`${base}/dashboard`);
+    const status = page.locator("main h1 + p");
+    const initial = await status.innerText();
+    const pending = await page.getByRole("heading", { name: /unreviewed walk/i }).isVisible();
+    assert.equal(initial.startsWith("Review incomplete."), pending);
+    const counts = initial.replace(/^Review incomplete\.\s*/, "");
+    assert.match(counts, /^\d+ open findings? across \d+ sites?\.$/);
     await page.goto(`${base}/walks/new`, { waitUntil: "networkidle" });
     const notes = "Check the loading bay before deliveries.";
     await page.getByLabel("Notes").fill(notes);
@@ -46,6 +53,9 @@ async function main() {
     await entry.getByText(notes, { exact: true }).waitFor();
     for (const screen of ["/dashboard", "/sites/" + siteSlug]) {
       await page.goto(base + screen);
+      if (screen === "/dashboard") {
+        assert.equal(await status.innerText(), `Review incomplete. ${counts}`);
+      }
       const link = page.locator("section").filter({ hasText: /unreviewed walk/i }).locator(`a[href="${path}"]`);
       assert.ok(await link.isVisible(), `Missing unreviewed walk on ${screen}`);
     }
