@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, ne } from "drizzle-orm";
 import { buildDemo } from "@/lib/demo-data";
 import { getDb } from "@/lib/db/client";
 import { actions, crew, dailyLogs, findings, photos, sites, walks } from "@/lib/db/schema";
@@ -111,6 +111,16 @@ export function createPostgresStore(): Store {
       return rows[0] ? asWalk(rows[0]) : null;
     },
 
+    async getPhotoStorage(orgId, url) {
+      // Filtering by company first would hide conflicting claims on the same file.
+      const rows = await database()
+        .select({ orgId: photos.orgId, storage: photos.storage })
+        .from(photos)
+        .where(eq(photos.url, url))
+        .limit(2);
+      return rows.length === 1 && rows[0].orgId === orgId ? (rows[0].storage as PhotoStorage) : null;
+    },
+
     async listPhotos(orgId, walkId) {
       const where = walkId ? and(eq(photos.orgId, orgId), eq(photos.walkId, walkId)) : eq(photos.orgId, orgId);
       const rows = await database().select().from(photos).where(where);
@@ -149,47 +159,9 @@ export function createPostgresStore(): Store {
         crewCount: input.crewCount,
         notes: input.notes,
         summary: input.summary,
+        unreviewed: input.unreviewed,
         createdAt: now,
       };
-      const photoIds = input.photos.map(() => crypto.randomUUID());
-      const findingRows: Finding[] = [];
-      const actionRows: CorrectiveAction[] = [];
-      const titles: string[] = [];
-      input.findings.forEach((finding) => {
-        const findingId = crypto.randomUUID();
-        titles.push(finding.title);
-        findingRows.push({
-          id: findingId,
-          orgId,
-          siteId: input.siteId,
-          walkId,
-          photoId: photoIds[finding.photoIndex] ?? photoIds[0] ?? null,
-          category: finding.category,
-          severity: finding.severity,
-          title: finding.title,
-          description: finding.description,
-          boundingDescription: finding.boundingDescription,
-          oshaCategory: finding.oshaCategory,
-          status: "open",
-          sample: finding.sample,
-          createdAt: now,
-        });
-        if (finding.action) {
-          actionRows.push({
-            id: crypto.randomUUID(),
-            orgId,
-            siteId: input.siteId,
-            findingId,
-            title: finding.action.title,
-            assigneeId: finding.action.assigneeId,
-            dueOn: finding.action.dueOn,
-            status: "open",
-            closedOn: null,
-            note: "",
-            createdAt: now,
-          });
-        }
-      });
       return db.transaction(async (tx) => {
         const [inserted] = await tx.insert(walks).values(walk).onConflictDoNothing().returning();
         if (!inserted) {
@@ -197,9 +169,50 @@ export function createPostgresStore(): Store {
           if (!saved) throw new Error("Could not confirm the saved walk.");
           return asWalk(saved);
         }
-        if (input.photos.length) {
+        // Only the transaction that claimed the walk may write its files.
+        const uploaded = typeof input.photos === "function" ? await input.photos() : input.photos;
+        const photoIds = uploaded.map(() => crypto.randomUUID());
+        const findingRows: Finding[] = [];
+        const actionRows: CorrectiveAction[] = [];
+        const titles: string[] = [];
+        input.findings.forEach((finding) => {
+          const findingId = crypto.randomUUID();
+          titles.push(finding.title);
+          findingRows.push({
+            id: findingId,
+            orgId,
+            siteId: input.siteId,
+            walkId,
+            photoId: photoIds[finding.photoIndex] ?? photoIds[0] ?? null,
+            category: finding.category,
+            severity: finding.severity,
+            title: finding.title,
+            description: finding.description,
+            boundingDescription: finding.boundingDescription,
+            oshaCategory: finding.oshaCategory,
+            status: "open",
+            sample: finding.sample,
+            createdAt: now,
+          });
+          if (finding.action) {
+            actionRows.push({
+              id: crypto.randomUUID(),
+              orgId,
+              siteId: input.siteId,
+              findingId,
+              title: finding.action.title,
+              assigneeId: finding.action.assigneeId,
+              dueOn: finding.action.dueOn,
+              status: "open",
+              closedOn: null,
+              note: "",
+              createdAt: now,
+            });
+          }
+        });
+        if (uploaded.length) {
           await tx.insert(photos).values(
-            input.photos.map((photo, index) => ({
+            uploaded.map((photo, index) => ({
               id: photoIds[index],
               orgId,
               walkId,
@@ -229,44 +242,44 @@ export function createPostgresStore(): Store {
     },
 
     async updateAction(orgId, actionId, patch: ActionPatch) {
-      const db = database();
-      const existing = await db
-        .select()
-        .from(actions)
-        .where(and(eq(actions.orgId, orgId), eq(actions.id, actionId)))
-        .limit(1);
-      if (!existing[0]) return null;
-      const next = asAction(existing[0]);
-      if (patch.status) {
-        next.status = patch.status;
-        next.closedOn = patch.status === "closed" ? (patch.closedOn ?? todayIso()) : null;
-      }
-      if (patch.note !== undefined) next.note = patch.note;
-      if (patch.dueOn) next.dueOn = patch.dueOn;
-      if (patch.assigneeId) next.assigneeId = patch.assigneeId;
-      await db
-        .update(actions)
-        .set({
-          status: next.status,
-          closedOn: next.closedOn,
-          note: next.note,
-          dueOn: next.dueOn,
-          assigneeId: next.assigneeId,
-        })
-        .where(eq(actions.id, actionId));
-      return next;
+      return database().transaction(async (tx) => {
+        const where = and(eq(actions.orgId, orgId), eq(actions.id, actionId));
+        const [current] = await tx.select().from(actions).where(where).for("update");
+        if (!current) return null;
+
+        // Closing previously unfinished work must not revive a stale finding closure.
+        if (patch.status && (current.status !== "closed" || patch.status !== "closed")) {
+          await tx.update(findings).set({ status: "open" })
+            .where(and(eq(findings.orgId, orgId), eq(findings.id, current.findingId)));
+        }
+        const [updated] = await tx.update(actions).set({
+          status: patch.status ?? current.status,
+          closedOn: patch.status === "closed" ? (patch.closedOn ?? todayIso()) : patch.status ? null : current.closedOn,
+          note: patch.note ?? current.note,
+          dueOn: patch.dueOn || current.dueOn,
+          assigneeId: patch.assigneeId || current.assigneeId,
+        }).where(where).returning();
+        return asAction(updated);
+      });
     },
 
     async updateFindingStatus(orgId, findingId, status: FindingStatus) {
-      const db = database();
-      const existing = await db
-        .select()
-        .from(findings)
-        .where(and(eq(findings.orgId, orgId), eq(findings.id, findingId)))
-        .limit(1);
-      if (!existing[0]) return null;
-      await db.update(findings).set({ status }).where(eq(findings.id, findingId));
-      return asFinding({ ...existing[0], status });
+      return database().transaction(async (tx) => {
+        const where = and(eq(findings.orgId, orgId), eq(findings.id, findingId));
+        // Serialize with action transitions before reading their committed statuses.
+        const [finding] = await tx.select().from(findings).where(where).for("update");
+        if (!finding) return null;
+        if (status === "closed") {
+          const [unfinished] = await tx.select({ id: actions.id }).from(actions).where(and(
+            eq(actions.orgId, orgId),
+            eq(actions.findingId, findingId),
+            ne(actions.status, "closed"),
+          )).limit(1);
+          if (unfinished) return "unfinished_actions";
+        }
+        await tx.update(findings).set({ status }).where(where);
+        return asFinding({ ...finding, status });
+      });
     },
 
     async importSample(orgId) {

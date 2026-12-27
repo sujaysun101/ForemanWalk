@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChartLegend, FindingsChart } from "@/components/charts";
 import { ImportSampleButton } from "@/components/controls";
+import { UnreviewedWalks } from "@/components/unreviewed-walks";
 import { appHref } from "@/lib/brand";
 import { formatDay, isOverdue } from "@/lib/dates";
 import type { OrgData } from "@/lib/load";
@@ -48,12 +49,19 @@ export function DashboardScreen({
         <div>
           <p className="text-xs font-medium tracking-[0.16em] text-muted-foreground uppercase">Today</p>
           <h1 className="font-heading text-4xl font-semibold tracking-tight">Good morning, {name.split(" ")[0]}</h1>
-          <p className="mt-1 text-muted-foreground">{openFindings.length} open findings across {data.sites.length} sites.</p>
+          <p className="mt-1 text-muted-foreground">
+            {data.walks.some((walk) => walk.unreviewed) && (
+              <strong className="text-foreground">Review incomplete. </strong>
+            )}
+            {openFindings.length} open {openFindings.length === 1 ? "finding" : "findings"} across {data.sites.length} {data.sites.length === 1 ? "site" : "sites"}.
+          </p>
         </div>
         <Link href={appHref(basePath, "/walks/new")} className="rounded-lg bg-hivis px-4 py-2 text-sm font-medium text-ink">
           Start a walk
         </Link>
       </div>
+
+      <UnreviewedWalks walks={data.walks} sites={data.sites} basePath={basePath} />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Open findings" value={openFindings.length} />

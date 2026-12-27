@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { WalkComposer } from "@/components/walk-composer";
 import { loadOrg } from "@/lib/load";
+import { photoLimits } from "@/lib/photo-limits";
 import { getAppSession } from "@/lib/session";
 
 export const metadata: Metadata = { title: "New walk" };
@@ -26,6 +27,7 @@ export default async function NewWalkPage() {
       <h1 className="mb-1 font-heading text-4xl font-semibold">Today&apos;s walk</h1>
       <p className="mb-6 text-muted-foreground">Photos in, findings out, actions on a crew lead.</p>
       <WalkComposer
+        limits={photoLimits}
         sites={data.sites.map((site) => ({ id: site.id, name: site.name }))}
         crew={data.crew.map((member) => ({ id: member.id, name: member.name, role: member.role, siteId: member.siteId, trade: member.trade }))}
         conductedBy={session.name}

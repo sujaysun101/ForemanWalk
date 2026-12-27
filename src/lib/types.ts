@@ -50,6 +50,7 @@ export type Walk = {
   crewCount: number;
   notes: string;
   summary: string;
+  unreviewed: boolean;
   createdAt: string;
 };
 
@@ -149,7 +150,8 @@ export type NewWalkInput = {
   crewCount: number;
   notes: string;
   summary: string;
-  photos: StoredPhoto[];
+  unreviewed: boolean;
+  photos: StoredPhoto[] | (() => Promise<StoredPhoto[]>);
   findings: NewFindingInput[];
 };
 

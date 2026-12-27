@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
 import { DEMO_ORG_ID } from "@/lib/brand";
-import { getDb } from "@/lib/db/client";
 import { actions, crew, dailyLogs, findings, photos, sites, walks } from "@/lib/db/schema";
 import { buildDemo } from "@/lib/demo-data";
 
@@ -11,30 +12,33 @@ async function main() {
     return;
   }
   const orgId = process.env.SEED_ORG_ID?.trim() || DEMO_ORG_ID;
-  const db = getDb();
-  if (!db) {
-    console.log("Could not open the database.");
-    process.exitCode = 1;
-    return;
+  const client = postgres(url, { prepare: false, max: 1 });
+  try {
+    const sample = await drizzle(client).transaction(async (tx) => {
+      // A partial restore can contain records even without a site.
+      for (const table of [sites, crew, walks, photos, findings, actions, dailyLogs]) {
+        const [existing] = await tx.select({ id: table.id }).from(table).where(eq(table.orgId, orgId)).limit(1);
+        if (existing) return null;
+      }
+
+      const data = buildDemo(orgId);
+      await tx.insert(sites).values(data.sites);
+      await tx.insert(crew).values(data.crew);
+      await tx.insert(walks).values(data.walks);
+      await tx.insert(photos).values(data.photos);
+      await tx.insert(findings).values(data.findings);
+      await tx.insert(actions).values(data.actions);
+      await tx.insert(dailyLogs).values(data.logs);
+      return data;
+    });
+    if (!sample) {
+      console.log(`Skipped sample setup for ${orgId}: existing records found. Nothing changed.`);
+      return;
+    }
+    console.log(`Seeded ${sample.sites.length} sites, ${sample.findings.length} findings, and ${sample.actions.length} actions for ${orgId}.`);
+  } finally {
+    await client.end();
   }
-  const sample = buildDemo(orgId);
-  await db.transaction(async (tx) => {
-    await tx.delete(actions).where(eq(actions.orgId, orgId));
-    await tx.delete(findings).where(eq(findings.orgId, orgId));
-    await tx.delete(photos).where(eq(photos.orgId, orgId));
-    await tx.delete(dailyLogs).where(eq(dailyLogs.orgId, orgId));
-    await tx.delete(walks).where(eq(walks.orgId, orgId));
-    await tx.delete(crew).where(eq(crew.orgId, orgId));
-    await tx.delete(sites).where(eq(sites.orgId, orgId));
-    await tx.insert(sites).values(sample.sites);
-    await tx.insert(crew).values(sample.crew);
-    await tx.insert(walks).values(sample.walks);
-    await tx.insert(photos).values(sample.photos);
-    await tx.insert(findings).values(sample.findings);
-    await tx.insert(actions).values(sample.actions);
-    await tx.insert(dailyLogs).values(sample.logs);
-  });
-  console.log(`Seeded ${sample.sites.length} sites, ${sample.findings.length} findings, and ${sample.actions.length} actions for ${orgId}.`);
 }
 
 main().catch((error: unknown) => {

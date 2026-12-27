@@ -47,6 +47,7 @@ const fields = z.object({
     oshaCategory: z.string(), sample: z.boolean(), include: z.boolean(),
     assigneeId: z.string(), dueOn: z.string(), actionTitle: z.string(),
   })),
+  analysisError: z.string().default(""),
   pending: z.string().refine(value => {
     try {
       return /^[a-f0-9]{32}$/.test(JSON.parse(value).submissionId);
@@ -142,7 +143,7 @@ export async function storeWalk(scope: string, data: WalkFields, files: File[], 
   if (previous && previous.scope !== scope) throw new Error("Walk session changed");
   if (!changed && files.length && !previous?.image) throw new Error("Missing walk photos");
   const expires = previous?.expires ?? Date.now() + lifetime;
-  let image = previous?.image ?? null;
+  let image = changed ? null : previous?.image ?? null;
   if (changed && files.length) {
     image = {
       id: expires + ":" + crypto.randomUUID(),
@@ -151,8 +152,9 @@ export async function storeWalk(scope: string, data: WalkFields, files: File[], 
     };
   }
   sessionStorage.setItem(slot, JSON.stringify({ ...data, scope, expires, image }));
-  if (!changed || !image) return;
+  if (!changed) return;
   remove(previous?.image ?? null);
+  if (!image) return;
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const bytes = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await photoKey(image.secret), await new Blob(files).arrayBuffer());
   if (read()?.image?.id === image.id) await set(image.id, { iv, bytes }, photos);
