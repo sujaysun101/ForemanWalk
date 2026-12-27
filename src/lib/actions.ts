@@ -7,6 +7,7 @@ import { isIsoDate, todayIso } from "@/lib/dates";
 import { crewFormSchema, firstZodMessage, siteFormSchema, walkPayloadSchema } from "@/lib/schemas";
 import { demoCookieAllowed, getAppSession } from "@/lib/session";
 import { storePhoto } from "@/lib/storage";
+import { photoLimits } from "@/lib/photo-limits";
 import { getStore } from "@/lib/store";
 import type { ActionStatus, CrewRole, FindingStatus } from "@/lib/types";
 
@@ -69,9 +70,14 @@ export async function saveWalk(formData: FormData): Promise<ActionResult | void>
     if (finding.action && !isIsoDate(finding.action.dueOn)) return { ok: false, error: "Check the due dates." };
   }
 
+  const totalBytes = files.reduce((total, file) => total + file.size, 0);
+  if (totalBytes > photoLimits.save) return { ok: false, error: `Keep the selection within ${photoLimits.save / 1_000_000} MB.` };
+  if (files.some((file) => file.size > photoLimits.perPhoto)) {
+    return { ok: false, error: `Each photo must be at most ${photoLimits.perPhoto / 1_000_000} MB.` };
+  }
+
   const photos = [];
   for (const file of files) {
-    if (file.size > 4_500_000) return { ok: false, error: "Each photo needs to be under 4.5 MB." };
     const mediaType = file.type || "image/jpeg";
     if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(mediaType)) {
       return { ok: false, error: "Use JPEG, PNG, or WebP photos." };
@@ -86,6 +92,9 @@ export async function saveWalk(formData: FormData): Promise<ActionResult | void>
     });
   }
 
+  const unreviewedSummary = totalBytes > photoLimits.analyze
+    ? "Unreviewed walk: photos too large for analysis"
+    : "Unreviewed walk: photo analysis failed";
   const walk = await store.createWalkBundle(who.orgId, {
     siteId: site.id,
     walkedOn: parsed.data.walkedOn,
@@ -93,7 +102,7 @@ export async function saveWalk(formData: FormData): Promise<ActionResult | void>
     weather: parsed.data.weather,
     crewCount: parsed.data.crewCount,
     notes: parsed.data.notes,
-    summary: parsed.data.unreviewed ? "Unreviewed walk: photo analysis failed" : parsed.data.summary,
+    summary: parsed.data.unreviewed ? unreviewedSummary : parsed.data.summary,
     unreviewed: parsed.data.unreviewed,
     photos,
     findings: parsed.data.findings,

@@ -12,7 +12,7 @@ export function UnreviewedWalks({ walks, sites, basePath }: { walks: Walk[]; sit
   return (
     <section className="rounded-2xl bg-hivis/50 px-4 py-3 text-ink">
       <h2 className="font-heading text-xl font-semibold">{reviewNotice(pending.length)}</h2>
-      <p className="text-sm">Photo analysis failed. Check for hazards manually.</p>
+      <p className="text-sm">Photo analysis incomplete. Check for hazards manually.</p>
       <ul className="mt-2 max-h-32 space-y-1 overflow-y-auto text-sm">
         {pending.map((walk) => (
           <li key={walk.id}>

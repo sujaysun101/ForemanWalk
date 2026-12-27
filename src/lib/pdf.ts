@@ -108,7 +108,7 @@ export async function buildSafetyReport(input: ReportInput): Promise<Uint8Array>
   const unreviewed = input.walks.filter((walk) => walk.unreviewed).length;
   if (unreviewed) {
     page.drawRectangle({ x: 40, y: y - 12, width: 532, height: 32, color: hivis });
-    page.drawText(`${reviewNotice(unreviewed)}: photo analysis failed. Check for hazards manually.`, {
+    page.drawText(`${reviewNotice(unreviewed)}: photo analysis incomplete. Check for hazards manually.`, {
       x: 48, y, size: 10, font: bold, color: ink,
     });
     y -= 36;
