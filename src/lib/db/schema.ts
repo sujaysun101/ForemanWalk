@@ -44,6 +44,7 @@ export const walks = pgTable(
     crewCount: integer("crew_count").notNull(),
     notes: text("notes").notNull(),
     summary: text("summary").notNull(),
+    unreviewed: boolean("unreviewed").notNull().default(false),
     createdAt: text("created_at").notNull(),
   },
   (table) => [index("walks_org_site_idx").on(table.orgId, table.siteId)],
