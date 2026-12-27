@@ -2,7 +2,7 @@
 
 import { useAuth } from "@clerk/nextjs";
 import { createContext, useEffect } from "react";
-import { expireWalk, sweepPhotos } from "@/lib/walk-draft";
+import { expireWalk, ownWalkTab, sweepPhotos } from "@/lib/walk-draft";
 
 export const WalkSession = createContext<string | null>("preview");
 
@@ -10,7 +10,11 @@ export function WalkSessionProvider({ children }: { children: React.ReactNode })
   const { isLoaded, userId, orgId, sessionId } = useAuth();
   const scope = !isLoaded ? null : userId ? JSON.stringify([userId, orgId ?? null, sessionId]) : "signed-out";
   useEffect(() => {
-    if (scope) expireWalk(scope, true);
+    let active = true;
+    if (scope) void ownWalkTab().then(() => {
+      if (active) expireWalk(scope, true);
+    }).catch(() => {});
+    return () => { active = false; };
   }, [scope]);
   return <WalkSession.Provider value={scope}>{children}</WalkSession.Provider>;
 }
@@ -18,7 +22,7 @@ export function WalkSessionProvider({ children }: { children: React.ReactNode })
 export function WalkCleanup() {
   useEffect(() => {
     function cleanup() {
-      expireWalk();
+      void ownWalkTab().then(() => expireWalk()).catch(() => {});
       void sweepPhotos().catch(() => {});
     }
     cleanup();

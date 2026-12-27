@@ -6,6 +6,36 @@ const slot = "hivis.walk.v1";
 const lifetime = 30 * 60 * 1000;
 const photos = createStore("hivis-walk", "photos");
 
+// Browsers copy sessionStorage into duplicated tabs. Only the original document
+// may use or delete its photo record. Navigation releases its Web Lock.
+let ownership: Promise<void> | undefined;
+
+async function claimTab(): Promise<void> {
+  const key = slot + ".tab";
+  const id = sessionStorage.getItem(key) ?? crypto.randomUUID();
+  sessionStorage.setItem(key, id);
+  return new Promise((resolve, reject) => {
+    navigator.locks.request(key + id, { ifAvailable: true }, lock => {
+      if (!lock) {
+        sessionStorage.removeItem(slot);
+        sessionStorage.removeItem(key);
+        resolve(claimTab());
+        return;
+      }
+      resolve();
+      return new Promise<void>(() => {});
+    }).catch(reject);
+  });
+}
+
+export async function ownWalkTab(creating = false) {
+  if (!creating && !sessionStorage.getItem(slot)) return;
+  return ownership ??= claimTab().catch(error => {
+    sessionStorage.removeItem(slot);
+    throw error;
+  });
+}
+
 const fields = z.object({
   step: z.number().int().min(0).max(2),
   siteId: z.string(), walkedOn: z.string(), walker: z.string(), weather: z.string(),
@@ -86,6 +116,7 @@ function photoKey(secret: number[]) {
 }
 
 export async function recoverWalk(scope: string): Promise<Recovered | null> {
+  await ownWalkTab(true);
   expireWalk(scope);
   const saved = read();
   if (!saved) return null;
@@ -106,6 +137,7 @@ export async function recoverWalk(scope: string): Promise<Recovered | null> {
 
 // Only the tab holds the key. Editing text never rewrites the photos.
 export async function storeWalk(scope: string, data: WalkFields, files: File[], changed: boolean) {
+  await ownWalkTab(true);
   const previous = read();
   if (previous && previous.scope !== scope) throw new Error("Walk session changed");
   if (!changed && files.length && !previous?.image) throw new Error("Missing walk photos");

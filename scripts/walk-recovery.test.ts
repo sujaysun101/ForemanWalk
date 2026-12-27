@@ -23,6 +23,16 @@ test("phone reload preserves a walk but not across scopes or after confirmation"
   await page.setInputFiles("input[type=file]", ["gate.png", "roof.png"].map(name => ({ name, mimeType: "image/png", buffer: png })));
   await click("Read photos");
   await page.getByLabel("Corrective action").fill("Issue a red helmet");
+  // A same-origin popup inherits a copy of the opener's sessionStorage.
+  const opened = page.waitForEvent("popup");
+  await page.evaluate(() => { window.open("/walks/new"); });
+  const copy = await opened;
+  await copy.waitForLoadState("networkidle");
+  assert.equal(await copy.getByText("Resume walk").count(), 0, "copied tab inherited the walk");
+  await copy.getByLabel("Notes").fill("Independent walk");
+  await copy.getByRole("button", { name: "Discard draft" }).click();
+  await copy.close();
+
   await page.reload({ waitUntil: "networkidle" });
   assert.equal(await notes.count(), 0, "reload must not reset to blank details");
   await click("Resume walk");
