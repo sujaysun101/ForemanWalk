@@ -62,27 +62,44 @@ export function ActionsScreen({
   const crewName = new Map(data.crew.map((member) => [member.id, member.name]));
   const siteName = new Map(data.sites.map((item) => [item.id, item.name]));
   const findingTitle = new Map(data.findings.map((finding) => [finding.id, finding.title]));
+  function actionsHref(nextStatus = "", nextSite = "") {
+    const query = new URLSearchParams();
+    if (nextSite) query.set("site", nextSite);
+    if (nextStatus) query.set("status", nextStatus);
+    return appHref(basePath, query.size ? `/actions?${query}` : "/actions");
+  }
   const rows = data.actions.filter((action) => {
     if (site && action.siteId !== site.id) return false;
     if (status === "open") return action.status !== "closed";
     if (status === "closed") return action.status === "closed";
     if (status === "overdue") return isOverdue(action.dueOn, action.status);
+    if (status === "today") return action.status !== "closed" && action.dueOn === shiftDate(0);
     return true;
+  }).sort((a, b) => {
+    const closedLast = Number(a.status === "closed") - Number(b.status === "closed");
+    return closedLast || a.dueOn.localeCompare(b.dueOn);
   });
   const filters = [
     { id: "", label: "All" },
     { id: "open", label: "Open" },
     { id: "overdue", label: "Overdue" },
+    { id: "today", label: "Due today" },
     { id: "closed", label: "Closed" },
   ];
 
   return (
     <div className="mx-auto max-w-5xl">
       <h1 className="font-heading text-4xl font-semibold">Corrective actions</h1>
-      <p className="mt-1 text-muted-foreground">Assigned to crew leads, with a due date and a status.</p>
+      <nav aria-label="Filter by site" className="mt-4 flex flex-wrap gap-3 text-sm">
+        {[{ slug: "", name: "All sites" }, ...data.sites].map(({slug, name}) => (
+          <Link key={slug} href={actionsHref(status, slug)}
+            aria-current={(site?.slug ?? "") === slug ? "page" : undefined}
+            className="underline underline-offset-4 aria-current:font-bold">{name}</Link>
+        ))}
+      </nav>
       <div className="mt-4 flex flex-wrap gap-2">
         {filters.map((filter) => {
-          const href = appHref(basePath, `/actions${filter.id ? `?status=${filter.id}` : ""}`);
+          const href = actionsHref(filter.id, site?.slug);
           const active = (status ?? "") === filter.id;
           return (
             <Link key={filter.id || "all"} href={href} className={`rounded-full px-3 py-1 text-sm ${active ? "bg-ink text-hivis" : "bg-muted"}`} aria-current={active ? "page" : undefined}>
