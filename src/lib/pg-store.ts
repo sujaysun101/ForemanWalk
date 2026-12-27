@@ -159,6 +159,7 @@ export function createPostgresStore(): Store {
         crewCount: input.crewCount,
         notes: input.notes,
         summary: input.summary,
+        unreviewed: input.unreviewed,
         createdAt: now,
       };
       const photoIds = input.photos.map(() => crypto.randomUUID());
