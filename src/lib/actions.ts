@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { DEMO_ORG_ID } from "@/lib/brand";
 import { isIsoDate, todayIso } from "@/lib/dates";
-import { crewFormSchema, firstZodMessage, siteFormSchema, walkPayloadSchema } from "@/lib/schemas";
+import { actionDraftSchema, crewFormSchema, firstZodMessage, siteFormSchema, walkPayloadSchema } from "@/lib/schemas";
 import { demoCookieAllowed, getAppSession } from "@/lib/session";
 import { storePhoto } from "@/lib/storage";
 import { getStore } from "@/lib/store";
@@ -99,6 +99,23 @@ export async function saveWalk(formData: FormData): Promise<ActionResult | void>
   });
   refresh();
   redirect(`${base}/walks/${walk.id}`);
+}
+
+export async function assignFinding(findingId: string, form: FormData, demo = false): Promise<ActionResult | { ok: true }> {
+  const who = await actor(demo);
+  if ("error" in who) return who;
+  const draft = actionDraftSchema.safeParse({
+    title: form.get("title"),
+    assigneeId: form.get("assigneeId"),
+    dueOn: form.get("dueOn"),
+  });
+  if (!draft.success) return { ok: false, error: firstZodMessage(draft.error) };
+  if (!isIsoDate(draft.data.dueOn)) return { ok: false, error: "Check the due date." };
+
+  const assigned = await getStore({ memory: who.memory }).assignFinding(who.orgId, findingId, draft.data);
+  refresh();
+  if (!assigned) return { ok: false, error: "Check that the finding is open, unassigned and has a valid crew lead." };
+  return { ok: true };
 }
 
 export async function createSite(formData: FormData): Promise<ActionResult | void> {

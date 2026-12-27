@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
-import { createCrew, createSite, importSampleCompany, updateActionStatus, updateFindingStatus } from "@/lib/actions";
+import { assignFinding, createCrew, createSite, importSampleCompany, updateActionStatus, updateFindingStatus } from "@/lib/actions";
 import type { ActionStatus } from "@/lib/types";
 
 export function ActionStatusSelect({ id, status, demo }: { id: string; status: ActionStatus; demo: boolean }) {
@@ -39,6 +39,51 @@ export function ActionStatusSelect({ id, status, demo }: { id: string; status: A
         <option value="closed">Closed</option>
       </select>
     </label>
+  );
+}
+
+export function AssignmentForm({ findingId, leads, dueOn, demo }: {
+  findingId: string;
+  leads: { id: string; name: string; trade: string }[];
+  dueOn: string;
+  demo: boolean;
+}) {
+  const [pending, setPending] = useState(false);
+  return (
+    <form
+      className="mt-4 grid gap-3 border-t pt-4 text-sm font-medium sm:grid-cols-2"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        setPending(true);
+        try {
+          const result = await assignFinding(findingId, new FormData(event.currentTarget), demo);
+          if (!result.ok) toast.error(result.error);
+          else toast.success("Action assigned.");
+        } catch {
+          toast.error("Could not confirm the assignment. Refresh to check the finding.");
+        } finally {
+          setPending(false);
+        }
+      }}
+    >
+      <label className="grid gap-1 sm:col-span-2">
+        Corrective action
+        <input name="title" className="field" required minLength={3} maxLength={240} />
+      </label>
+      <label className="grid gap-1">
+        Crew lead
+        <select name="assigneeId" className="field" required>
+          {leads.map((lead) => <option key={lead.id} value={lead.id}>{lead.name} · {lead.trade}</option>)}
+        </select>
+      </label>
+      <label className="grid gap-1">
+        Due
+        <input name="dueOn" type="date" className="field" defaultValue={dueOn} required />
+      </label>
+      <button disabled={pending} className="h-10 rounded-lg bg-primary px-4 text-primary-foreground disabled:opacity-60 sm:justify-self-start">
+        {pending ? "Assigning…" : "Assign action"}
+      </button>
+    </form>
   );
 }
 

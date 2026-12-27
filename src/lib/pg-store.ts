@@ -135,6 +135,26 @@ export function createPostgresStore(): Store {
       return rows.map(asLog);
     },
 
+    async assignFinding(orgId, findingId, draft) {
+      return database().transaction(async (tx) => {
+        // Lock the parent before checking for an action: two foremen may submit the same finding.
+        const [finding] = await tx.select().from(findings)
+          .where(and(eq(findings.orgId, orgId), eq(findings.id, findingId))).for("update");
+        if (!finding || finding.status !== "open") return false;
+        const [existing] = await tx.select({ id: actions.id }).from(actions)
+          .where(and(eq(actions.orgId, orgId), eq(actions.findingId, findingId))).limit(1);
+        if (existing) return false;
+        const [lead] = await tx.select({ id: crew.id }).from(crew)
+          .where(and(eq(crew.orgId, orgId), eq(crew.id, draft.assigneeId), eq(crew.role, "crew_lead"))).for("share");
+        if (!lead) return false;
+        await tx.insert(actions).values({
+          ...draft, id: crypto.randomUUID(), orgId, siteId: finding.siteId, findingId,
+          status: "open", closedOn: null, note: "", createdAt: new Date().toISOString(),
+        });
+        return true;
+      });
+    },
+
     async createWalkBundle(orgId, input: NewWalkInput) {
       const db = database();
       const now = new Date().toISOString();

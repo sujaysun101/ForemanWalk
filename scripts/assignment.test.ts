@@ -35,3 +35,34 @@ for (const role of ["superintendent", "safety", "unknown"] as const) {
     assert.equal((await saveWalk(form))?.ok, false);
   });
 }
+
+test("a saved finding accepts one new lead assignment only while open", async () => {
+  const org = DEMO_ORG_ID;
+  const [site] = await memoryStore.listSites(org);
+  const crew = await memoryStore.listCrew(org);
+  const leads = crew.filter((member) => member.role === "crew_lead");
+  const [sample] = sampleReading(1).findings;
+  const walk = await memoryStore.createWalkBundle(org, {
+    siteId: site.id, walkedOn: "2026-12-27", conductedBy: "Test walker", weather: "Clear",
+    crewCount: 4, notes: "", summary: "No lead", photos: [],
+    findings: [{ ...sample, sample: true, action: null }],
+  });
+  const finding = (await memoryStore.listFindings(org)).find((row) => row.walkId === walk.id)!;
+  const assign = (assigneeId: string, company = org) =>
+    memoryStore.assignFinding(company, finding.id, { assigneeId, title: "Fit guardrail", dueOn: "2026-12-28" });
+
+  assert.equal(await assign(leads[0].id, "other"), false);
+  assert.equal(await assign(crew.find((member) => member.role === "safety")!.id), false);
+  await memoryStore.updateFindingStatus(org, finding.id, "closed");
+  assert.equal(await assign(leads[0].id), false);
+  await memoryStore.updateFindingStatus(org, finding.id, "open");
+
+  assert.deepEqual(await Promise.all([assign(leads[0].id), assign(leads[1].id)]), [true, false]);
+  const linked = async () => (await memoryStore.listActions(org)).filter((row) => row.findingId === finding.id);
+  const [action] = await linked();
+  assert.equal(action.assigneeId, leads[0].id);
+  assert.equal(action.siteId, site.id);
+  assert.equal(action.status, "open");
+  assert.equal(await assign(leads[1].id), false);
+  assert.deepEqual(await linked(), [action]);
+});
