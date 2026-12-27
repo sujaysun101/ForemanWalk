@@ -54,6 +54,7 @@ export function WalkComposer({
   const [summary, setSummary] = useState("");
   const [sample, setSample] = useState(false);
   const [error, setError] = useState("");
+  const [analysisError, setAnalysisError] = useState("");
   const [reading, setReading] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -68,6 +69,8 @@ export function WalkComposer({
     previews.forEach((url) => URL.revokeObjectURL(url));
     setFiles(next);
     setPreviews(next.map((file) => URL.createObjectURL(file)));
+    setAnalysisError("");
+    setError("");
     setDrafts([]);
     setSummary("");
   }
@@ -77,6 +80,7 @@ export function WalkComposer({
       setError("Add at least one photo.");
       return;
     }
+    setAnalysisError("");
     setReading(true);
     setError("");
     try {
@@ -92,15 +96,15 @@ export function WalkComposer({
         summary?: string;
         findings?: Array<Omit<Draft, "key" | "include" | "assigneeId" | "dueOn" | "actionTitle"> & { suggestedAction: string }>;
       };
-      if (!response.ok) {
-        setError(data.error || "The photos could not be read.");
+      if (!response.ok || !Array.isArray(data.findings)) {
+        setAnalysisError(data.error || "The photos could not be read.");
         return;
       }
       const assignee = leads[0]?.id ?? crew[0]?.id ?? "";
       setSample(Boolean(data.sample));
       setSummary(data.summary || "Walk recorded.");
       setDrafts(
-        (data.findings ?? []).map((finding, index) => ({
+        data.findings.map((finding, index) => ({
           key: `${index}-${finding.title}`,
           photoIndex: finding.photoIndex,
           category: finding.category,
@@ -118,7 +122,7 @@ export function WalkComposer({
       );
       setStep(2);
     } catch {
-      setError("The photos could not be read.");
+      setAnalysisError("The photos could not be read.");
     } finally {
       setReading(false);
     }
@@ -129,11 +133,11 @@ export function WalkComposer({
       setError("Choose a site.");
       return;
     }
-    if (!crew.length) {
+    const kept = analysisError ? [] : drafts.filter((draft) => draft.include);
+    if (kept.length && !crew.length) {
       setError("Add a crew lead before assigning actions.");
       return;
     }
-    const kept = drafts.filter((draft) => draft.include);
     if (kept.some((draft) => !draft.assigneeId || !draft.actionTitle.trim())) {
       setError("Each finding needs an action and a crew lead.");
       return;
@@ -152,8 +156,8 @@ export function WalkComposer({
         weather,
         crewCount,
         notes,
-        summary: summary || "Walk recorded with no open findings.",
-        sample,
+        summary: analysisError ? "Unreviewed walk: photo analysis failed" : summary,
+        sample: !analysisError && sample,
         findings: kept.map((draft) => ({
           photoIndex: draft.photoIndex,
           category: draft.category,
@@ -240,6 +244,7 @@ export function WalkComposer({
               className="sr-only"
               type="file"
               accept="image/jpeg,image/png,image/webp,image/gif"
+              disabled={reading || saving}
               multiple
               onChange={(event) => addFiles(event.target.files)}
             />
@@ -255,13 +260,22 @@ export function WalkComposer({
             </ul>
           ) : null}
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="h-10 rounded-lg border px-4 text-sm" onClick={() => setStep(0)}>
+            <button type="button" disabled={reading || saving} className="h-10 rounded-lg border px-4 text-sm" onClick={() => setStep(0)}>
               Back
             </button>
-            <button type="button" disabled={reading} className="h-10 rounded-lg bg-hivis px-4 text-sm font-medium text-ink disabled:opacity-60" onClick={readPhotos}>
-              {reading ? "Reading the site…" : "Read photos"}
+            <button type="button" disabled={reading || saving} className="h-10 rounded-lg bg-hivis px-4 text-sm font-medium text-ink disabled:opacity-60" onClick={readPhotos}>
+              {reading ? "Reading the site…" : analysisError ? "Retry analysis" : "Read photos"}
             </button>
           </div>
+          {analysisError ? (
+            <div className="grid gap-3 rounded-xl bg-muted p-4 text-sm">
+              <p role="alert" className="font-medium">{analysisError}</p>
+              <p>Your photos and notes will be saved without findings. Check for hazards manually.</p>
+              <button type="button" disabled={saving} className="h-10 rounded-lg bg-primary font-medium text-primary-foreground disabled:opacity-60" onClick={save}>
+                {saving ? "Saving the walk…" : "Save unreviewed walk"}
+              </button>
+            </div>
+          ) : null}
         </section>
       ) : null}
 
