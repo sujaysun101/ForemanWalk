@@ -1,5 +1,6 @@
 "use server";
 
+import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { DEMO_ORG_ID } from "@/lib/brand";
@@ -56,6 +57,12 @@ export async function saveWalk(formData: FormData): Promise<ActionResult | void>
   if (files.length > 6) return { ok: false, error: "A walk can take up to 6 photos." };
 
   const store = getStore({ memory: who.memory });
+  // Use the existing walk primary key to serialize retries within a company.
+  const walkId = createHash("sha256").update(`${who.orgId}:${parsed.data.submissionId}`).digest("hex");
+  if (await store.getWalk(who.orgId, walkId)) {
+    refresh();
+    redirect(`${base}/walks/${walkId}`);
+  }
   const site = await store.getSite(who.orgId, parsed.data.siteId);
   if (!site) return { ok: false, error: "That site is not on this company." };
   const crew = await store.listCrew(who.orgId);
@@ -87,6 +94,7 @@ export async function saveWalk(formData: FormData): Promise<ActionResult | void>
   }
 
   const walk = await store.createWalkBundle(who.orgId, {
+    walkId,
     siteId: site.id,
     walkedOn: parsed.data.walkedOn,
     conductedBy: parsed.data.conductedBy,

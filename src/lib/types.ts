@@ -141,6 +141,7 @@ export type NewFindingInput = {
 };
 
 export type NewWalkInput = {
+  walkId: string;
   siteId: string;
   walkedOn: string;
   conductedBy: string;

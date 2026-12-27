@@ -138,7 +138,7 @@ export function createPostgresStore(): Store {
     async createWalkBundle(orgId, input: NewWalkInput) {
       const db = database();
       const now = new Date().toISOString();
-      const walkId = crypto.randomUUID();
+      const { walkId } = input;
       const walk: Walk = {
         id: walkId,
         orgId,
@@ -190,8 +190,13 @@ export function createPostgresStore(): Store {
           });
         }
       });
-      await db.transaction(async (tx) => {
-        await tx.insert(walks).values(walk);
+      return db.transaction(async (tx) => {
+        const [inserted] = await tx.insert(walks).values(walk).onConflictDoNothing().returning();
+        if (!inserted) {
+          const [saved] = await tx.select().from(walks).where(and(eq(walks.orgId, orgId), eq(walks.id, walkId)));
+          if (!saved) throw new Error("Could not confirm the saved walk.");
+          return asWalk(saved);
+        }
         if (input.photos.length) {
           await tx.insert(photos).values(
             input.photos.map((photo, index) => ({
@@ -219,8 +224,8 @@ export function createPostgresStore(): Store {
           narrative: [input.notes, titles.join(". ")].filter(Boolean).join(" "),
           createdAt: now,
         });
+        return walk;
       });
-      return walk;
     },
 
     async updateAction(orgId, actionId, patch: ActionPatch) {

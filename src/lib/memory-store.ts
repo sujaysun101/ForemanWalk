@@ -98,7 +98,9 @@ export const memoryStore = {
   async createWalkBundle(orgId: string, input: NewWalkInput): Promise<Walk> {
     const db = state();
     const now = new Date().toISOString();
-    const walkId = crypto.randomUUID();
+    const { walkId } = input;
+    const saved = db.walks.find((walk) => walk.orgId === orgId && walk.id === walkId);
+    if (saved) return clone(saved);
     const walk: Walk = {
       id: walkId,
       orgId,
