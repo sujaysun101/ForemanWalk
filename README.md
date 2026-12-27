@@ -61,7 +61,9 @@ npm run db:migrate
 npm run db:seed
 ```
 
-`db:seed` loads Ridge & Co. Builders (Harborline Apartments and Cedar Street Clinic) into `SEED_ORG_ID`. If `DATABASE_URL` is missing, the seed command exits without writing anything — the in-memory store already has that company.
+`db:seed` loads Ridge & Co. Builders (Harborline Apartments and Cedar Street Clinic) into `SEED_ORG_ID` only when that company is empty. If any company records exist, including a partial restore, setup reports a skip and leaves them unchanged. Use a new, empty organization for a fresh sample. If `DATABASE_URL` is missing, the seed command exits without writing anything — the in-memory store already has that company.
+
+Run `node --import tsx --test scripts/seed.test.ts` with Docker running to test setup against disposable local Postgres. The test ignores your configured database.
 
 ## Scripts
 
