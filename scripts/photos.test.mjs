@@ -29,6 +29,7 @@ const { storePhoto } = await import("../src/lib/storage.ts");
 async function save(orgId) {
   const photo = await storePhoto(bytes, "image/png");
   await memoryStore.createWalkBundle(orgId, {
+    walkId: crypto.randomUUID(),
     photos: [{ ...photo, mediaType: "image/png", caption: "fixture" }], findings: [],
   });
   return photo;

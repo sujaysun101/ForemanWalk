@@ -69,23 +69,34 @@ export async function saveWalk(formData: FormData): Promise<ActionResult | void>
     if (finding.action && !isIsoDate(finding.action.dueOn)) return { ok: false, error: "Check the due dates." };
   }
 
-  const photos = [];
   for (const file of files) {
     if (file.size > 4_500_000) return { ok: false, error: "Each photo needs to be under 4.5 MB." };
     const mediaType = file.type || "image/jpeg";
     if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(mediaType)) {
       return { ok: false, error: "Use JPEG, PNG, or WebP photos." };
     }
-    const bytes = Buffer.from(await file.arrayBuffer());
-    const stored = await storePhoto(bytes, mediaType);
-    photos.push({
-      url: stored.url,
-      storage: stored.storage,
-      caption: file.name || "Site photo",
-      mediaType,
-    });
   }
 
+  const photos = [];
+  const rollback: Array<() => Promise<void>> = [];
+  try {
+    for (const file of files) {
+      const mediaType = file.type || "image/jpeg";
+      const bytes = Buffer.from(await file.arrayBuffer());
+      const stored = await storePhoto(bytes, mediaType, rollback);
+      photos.push({
+        url: stored.url,
+        storage: stored.storage,
+        caption: file.name || "Site photo",
+        mediaType,
+      });
+    }
+  } catch (error) {
+    await Promise.allSettled(rollback.map((remove) => remove()));
+    throw error;
+  }
+
+  // Once persistence starts, a lost response can mean the photos are already linked.
   const walk = await store.createWalkBundle(who.orgId, {
     siteId: site.id,
     walkedOn: parsed.data.walkedOn,
