@@ -67,6 +67,11 @@ export const memoryStore = {
     return walk ? clone(walk) : null;
   },
 
+  async getPhotoByUrl(orgId: string, url: string): Promise<Photo | null> {
+    const photo = state().photos.find((item) => item.orgId === orgId && item.url === url);
+    return photo ? clone(photo) : null;
+  },
+
   async listPhotos(orgId: string, walkId?: string): Promise<Photo[]> {
     return clone(state().photos.filter((photo) => photo.orgId === orgId && (!walkId || photo.walkId === walkId)));
   },

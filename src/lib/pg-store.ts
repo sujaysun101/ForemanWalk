@@ -111,6 +111,15 @@ export function createPostgresStore(): Store {
       return rows[0] ? asWalk(rows[0]) : null;
     },
 
+    async getPhotoByUrl(orgId, url) {
+      const rows = await database()
+        .select()
+        .from(photos)
+        .where(and(eq(photos.orgId, orgId), eq(photos.url, url)))
+        .limit(1);
+      return rows[0] ? asPhoto(rows[0]) : null;
+    },
+
     async listPhotos(orgId, walkId) {
       const where = walkId ? and(eq(photos.orgId, orgId), eq(photos.walkId, walkId)) : eq(photos.orgId, orgId);
       const rows = await database().select().from(photos).where(where);

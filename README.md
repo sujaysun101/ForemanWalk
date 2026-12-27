@@ -5,7 +5,7 @@ HiVis is a daily safety walk for small construction contractors. A superintenden
 ## Features
 
 - Companies are Clerk organizations. Sites and crews live inside the company.
-- A walk takes several photos. Photos go to Vercel Blob when `BLOB_READ_WRITE_TOKEN` is set, and to local disk otherwise.
+- A walk takes several photos. Photos go to private Vercel Blob when `BLOB_READ_WRITE_TOKEN` is set, and to local disk otherwise.
 - Claude vision (server-side only) returns findings with severity, a plain-language place in the frame, and an OSHA construction citation (`29 CFR 1926`).
 - Corrective actions have an assignee, a due date, and a status: open, in progress, or closed.
 - Each walk writes a daily log entry.
@@ -48,10 +48,12 @@ See `.env.example` for names. None are required to click through the sample comp
 | `ANTHROPIC_API_KEY` | Live photo readings. Without it, the walk returns a labeled sample reading. |
 | `AI_MODEL` | Claude model. Default `claude-sonnet-4-6`. |
 | `AI_MAX_TOKENS` | Cap for a reading. Clamped between 256 and 2000. Default 1200. |
-| `BLOB_READ_WRITE_TOKEN` | Store walk photos in Vercel Blob. Without it, photos are written under `data/uploads`. |
+| `BLOB_READ_WRITE_TOKEN` | Use a **private** Vercel Blob store for walk photos. Without it, photos are written under `data/uploads`. |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Shared rate limit. Without them, each server process keeps its own limit of 8 readings an hour per user. |
 | `DEMO_SCREENSHOT` | Set to `1` only while capturing portfolio screenshots. Opens `/demo` without sign-in. Do not set this in production. |
 | `NEXT_PUBLIC_APP_URL` | Absolute URL used for metadata. |
+
+Before switching from a public store, copy any existing photos to the private store under the same `walks/<filename>` keys, update their database URLs to `/api/files/<filename>`, verify access, and retire the public copies. Changing the token alone does not revoke public links.
 
 ## Database
 
