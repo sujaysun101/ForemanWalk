@@ -623,6 +623,7 @@ export function buildDemo(orgId: string = DEMO_ORG_ID): Dataset {
       crewCount: walk.crewCount,
       notes: walk.notes,
       summary: walk.summary,
+      unreviewed: false,
       createdAt,
     });
     data.photos.push({

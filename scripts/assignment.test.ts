@@ -44,7 +44,7 @@ test("a saved finding accepts one new lead assignment only while open", async ()
   const [sample] = sampleReading(1).findings;
   const walk = await memoryStore.createWalkBundle(org, {
     siteId: site.id, walkedOn: "2026-12-27", conductedBy: "Test walker", weather: "Clear",
-    crewCount: 4, notes: "", summary: "No lead", photos: [],
+    crewCount: 4, notes: "", summary: "No lead", unreviewed: false, photos: [],
     findings: [{ ...sample, sample: true, action: null }],
   });
   const finding = (await memoryStore.listFindings(org)).find((row) => row.walkId === walk.id)!;

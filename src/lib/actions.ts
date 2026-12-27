@@ -7,6 +7,7 @@ import { isIsoDate, todayIso } from "@/lib/dates";
 import { actionDraftSchema, crewFormSchema, firstZodMessage, siteFormSchema, walkPayloadSchema } from "@/lib/schemas";
 import { demoCookieAllowed, getAppSession } from "@/lib/session";
 import { storePhoto } from "@/lib/storage";
+import { photoError, photoLimits } from "@/lib/photo-limits";
 import { getStore } from "@/lib/store";
 import type { ActionStatus, CrewRole, FindingStatus } from "@/lib/types";
 
@@ -51,9 +52,17 @@ export async function saveWalk(formData: FormData): Promise<ActionResult | void>
   const parsed = walkPayloadSchema.safeParse(payload);
   if (!parsed.success) return { ok: false, error: firstZodMessage(parsed.error) };
 
-  const files = formData.getAll("files").filter((item): item is File => item instanceof File && item.size > 0);
+  if (parsed.data.unreviewed && parsed.data.findings.length) {
+    return { ok: false, error: "An unreviewed walk cannot include findings or assignments." };
+  }
+
+  const files = formData.getAll("files");
+  if (!files.every((item) => item instanceof File)) return { ok: false, error: "Choose a valid file for each photo." };
   if (!files.length) return { ok: false, error: "Add at least one photo." };
   if (files.length > 6) return { ok: false, error: "A walk can take up to 6 photos." };
+
+  const sizeError = photoError(files, photoLimits);
+  if (sizeError) return { ok: false, error: sizeError };
 
   const store = getStore({ memory: who.memory });
   const site = await store.getSite(who.orgId, parsed.data.siteId);
@@ -71,7 +80,6 @@ export async function saveWalk(formData: FormData): Promise<ActionResult | void>
 
   const photos = [];
   for (const file of files) {
-    if (file.size > 4_500_000) return { ok: false, error: "Each photo needs to be under 4.5 MB." };
     const mediaType = file.type || "image/jpeg";
     if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(mediaType)) {
       return { ok: false, error: "Use JPEG, PNG, or WebP photos." };
@@ -86,6 +94,10 @@ export async function saveWalk(formData: FormData): Promise<ActionResult | void>
     });
   }
 
+  const totalBytes = files.reduce((total, file) => total + file.size, 0);
+  const unreviewedSummary = totalBytes > photoLimits.analyze
+    ? "Unreviewed walk: photos too large for analysis"
+    : "Unreviewed walk: photo analysis failed";
   const walk = await store.createWalkBundle(who.orgId, {
     siteId: site.id,
     walkedOn: parsed.data.walkedOn,
@@ -93,7 +105,8 @@ export async function saveWalk(formData: FormData): Promise<ActionResult | void>
     weather: parsed.data.weather,
     crewCount: parsed.data.crewCount,
     notes: parsed.data.notes,
-    summary: parsed.data.summary,
+    summary: parsed.data.unreviewed ? unreviewedSummary : parsed.data.summary,
+    unreviewed: parsed.data.unreviewed,
     photos,
     findings: parsed.data.findings,
   });
@@ -199,6 +212,10 @@ export async function updateFindingStatus(findingId: string, status: FindingStat
   if ("error" in who) return who;
   const store = getStore({ memory: who.memory });
   const updated = await store.updateFindingStatus(who.orgId, findingId, status);
+  if (updated === "unfinished_actions") {
+    refresh();
+    return { ok: false, error: "Close all corrective actions before closing this finding." };
+  }
   if (!updated) return { ok: false, error: "That finding is not on this company." };
   refresh();
   return { ok: true };

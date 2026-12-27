@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { CategoryBadge, SeverityBadge, StatusBadge } from "@/components/badges";
 import { ActionsChart, ChartLegend, FindingsChart } from "@/components/charts";
+import { UnreviewedWalks } from "@/components/unreviewed-walks";
 import { appHref } from "@/lib/brand";
 import { formatDay, formatLong, isOverdue } from "@/lib/dates";
 import type { OrgData } from "@/lib/load";
@@ -43,6 +44,8 @@ export function SiteScreen({ site, data, basePath }: { site: Site; data: OrgData
           </a>
         </div>
       </div>
+
+      <UnreviewedWalks walks={walks} basePath={basePath} />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Open findings" value={String(openFindings.length)} />
@@ -113,7 +116,7 @@ export function SiteScreen({ site, data, basePath }: { site: Site; data: OrgData
               </li>
             );
           })}
-          {!openFindings.length ? <li className="px-4 py-6 text-sm text-muted-foreground">Nothing open on this site.</li> : null}
+          {!openFindings.length ? <li className="px-4 py-6 text-sm text-muted-foreground">No open findings on this site.</li> : null}
         </ul>
       </section>
     </div>

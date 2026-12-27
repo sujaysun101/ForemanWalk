@@ -7,6 +7,7 @@ import { SiteScreen } from "@/components/screens/site-screen";
 import { WalkComposer } from "@/components/walk-composer";
 import { DEMO_ORG_ID } from "@/lib/brand";
 import { loadOrg } from "@/lib/load";
+import { photoLimits } from "@/lib/photo-limits";
 import { demoSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +43,7 @@ export default async function DemoPage({
   } else if (head === "walks" && second === "new") {
     body = (
       <WalkComposer
+        limits={photoLimits}
         sites={data.sites.map((site) => ({ id: site.id, name: site.name }))}
         crew={data.crew.map((member) => ({ id: member.id, name: member.name, role: member.role, siteId: member.siteId, trade: member.trade }))}
         conductedBy={session.name}

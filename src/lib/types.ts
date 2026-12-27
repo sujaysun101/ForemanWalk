@@ -50,6 +50,7 @@ export type Walk = {
   crewCount: number;
   notes: string;
   summary: string;
+  unreviewed: boolean;
   createdAt: string;
 };
 
@@ -148,6 +149,7 @@ export type NewWalkInput = {
   crewCount: number;
   notes: string;
   summary: string;
+  unreviewed: boolean;
   photos: StoredPhoto[];
   findings: NewFindingInput[];
 };
