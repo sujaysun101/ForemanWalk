@@ -4,6 +4,7 @@ import { clerkConfigured, DEMO_COMPANY, DEMO_ORG_ID } from "@/lib/brand";
 
 export type AppSession = {
   userId: string;
+  walkScope?: string;
   orgId: string | null;
   demo: boolean;
   clerkReady: boolean;
@@ -50,6 +51,7 @@ export async function getAppSession(): Promise<AppSession | null> {
   const name = user?.fullName || user?.firstName || "there";
   return {
     userId: session.userId,
+    walkScope: JSON.stringify([session.userId, session.orgId ?? null, session.sessionId]),
     orgId: session.orgId ?? (demo ? DEMO_ORG_ID : null),
     demo,
     clerkReady: true,

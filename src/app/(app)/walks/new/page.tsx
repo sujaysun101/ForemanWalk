@@ -29,6 +29,7 @@ export default async function NewWalkPage() {
         sites={data.sites.map((site) => ({ id: site.id, name: site.name }))}
         crew={data.crew.map((member) => ({ id: member.id, name: member.name, role: member.role, siteId: member.siteId, trade: member.trade }))}
         conductedBy={session.name}
+        scope={session.walkScope ?? "preview"}
         demo={false}
         basePath=""
       />
