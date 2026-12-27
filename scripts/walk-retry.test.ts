@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -76,8 +76,18 @@ test(`${store.mode}: interrupted saves create one bundle per submission`, async 
 
   // Same details, new walk. Two deliveries race for its first save.
   const next = randomBytes(16).toString("hex");
+  // Force both deliveries past the early lookup before either can commit.
+  const lookup = t.mock.method(store, "getWalk", async () => null);
   const [first, second] = await Promise.all([deliver(next), deliver(next)]);
+  lookup.mock.restore();
   assert.equal(first, second);
   assert.notEqual(first, original);
   await check(2);
+  const linked = await Promise.all([original, first].map(async (path) => {
+    const photos = await store.listPhotos(org, path.slice("/walks/".length));
+    assert.equal(photos.length, 1);
+    return photos[0].url.slice("/api/files/".length);
+  }));
+  assert.deepEqual((await readdir("data/uploads")).sort(), linked.sort());
+  for (const file of linked) assert.equal(await readFile(join("data/uploads", file), "utf8"), "test");
 });

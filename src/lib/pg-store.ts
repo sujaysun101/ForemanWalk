@@ -151,45 +151,6 @@ export function createPostgresStore(): Store {
         summary: input.summary,
         createdAt: now,
       };
-      const photoIds = input.photos.map(() => crypto.randomUUID());
-      const findingRows: Finding[] = [];
-      const actionRows: CorrectiveAction[] = [];
-      const titles: string[] = [];
-      input.findings.forEach((finding) => {
-        const findingId = crypto.randomUUID();
-        titles.push(finding.title);
-        findingRows.push({
-          id: findingId,
-          orgId,
-          siteId: input.siteId,
-          walkId,
-          photoId: photoIds[finding.photoIndex] ?? photoIds[0] ?? null,
-          category: finding.category,
-          severity: finding.severity,
-          title: finding.title,
-          description: finding.description,
-          boundingDescription: finding.boundingDescription,
-          oshaCategory: finding.oshaCategory,
-          status: "open",
-          sample: finding.sample,
-          createdAt: now,
-        });
-        if (finding.action) {
-          actionRows.push({
-            id: crypto.randomUUID(),
-            orgId,
-            siteId: input.siteId,
-            findingId,
-            title: finding.action.title,
-            assigneeId: finding.action.assigneeId,
-            dueOn: finding.action.dueOn,
-            status: "open",
-            closedOn: null,
-            note: "",
-            createdAt: now,
-          });
-        }
-      });
       return db.transaction(async (tx) => {
         const [inserted] = await tx.insert(walks).values(walk).onConflictDoNothing().returning();
         if (!inserted) {
@@ -197,9 +158,50 @@ export function createPostgresStore(): Store {
           if (!saved) throw new Error("Could not confirm the saved walk.");
           return asWalk(saved);
         }
-        if (input.photos.length) {
+        // Only the transaction that claimed the walk may write its files.
+        const uploaded = typeof input.photos === "function" ? await input.photos() : input.photos;
+        const photoIds = uploaded.map(() => crypto.randomUUID());
+        const findingRows: Finding[] = [];
+        const actionRows: CorrectiveAction[] = [];
+        const titles: string[] = [];
+        input.findings.forEach((finding) => {
+          const findingId = crypto.randomUUID();
+          titles.push(finding.title);
+          findingRows.push({
+            id: findingId,
+            orgId,
+            siteId: input.siteId,
+            walkId,
+            photoId: photoIds[finding.photoIndex] ?? photoIds[0] ?? null,
+            category: finding.category,
+            severity: finding.severity,
+            title: finding.title,
+            description: finding.description,
+            boundingDescription: finding.boundingDescription,
+            oshaCategory: finding.oshaCategory,
+            status: "open",
+            sample: finding.sample,
+            createdAt: now,
+          });
+          if (finding.action) {
+            actionRows.push({
+              id: crypto.randomUUID(),
+              orgId,
+              siteId: input.siteId,
+              findingId,
+              title: finding.action.title,
+              assigneeId: finding.action.assigneeId,
+              dueOn: finding.action.dueOn,
+              status: "open",
+              closedOn: null,
+              note: "",
+              createdAt: now,
+            });
+          }
+        });
+        if (uploaded.length) {
           await tx.insert(photos).values(
-            input.photos.map((photo, index) => ({
+            uploaded.map((photo, index) => ({
               id: photoIds[index],
               orgId,
               walkId,

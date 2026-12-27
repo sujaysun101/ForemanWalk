@@ -149,7 +149,7 @@ export type NewWalkInput = {
   crewCount: number;
   notes: string;
   summary: string;
-  photos: StoredPhoto[];
+  photos: StoredPhoto[] | (() => Promise<StoredPhoto[]>);
   findings: NewFindingInput[];
 };
 
