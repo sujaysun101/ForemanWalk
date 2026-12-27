@@ -29,6 +29,7 @@ const { storePhoto } = await import("../src/lib/storage.ts");
 async function save(orgId) {
   const photo = await storePhoto(bytes, "image/png");
   await memoryStore.createWalkBundle(orgId, {
+    walkId: crypto.randomUUID(),
     photos: [{ ...photo, mediaType: "image/png", caption: "fixture" }], findings: [],
   });
   return photo;
@@ -76,6 +77,7 @@ test("duplicate destinations deny both companies before any Blob read", async ()
   process.env.BLOB_READ_WRITE_TOKEN = "synthetic";
   const photo = await save("first");
   await memoryStore.createWalkBundle("second", {
+    walkId: crypto.randomUUID(),
     photos: [{ ...photo, mediaType: "image/png", caption: "duplicate" }], findings: [],
   });
   const before = get.mock.callCount();
@@ -91,6 +93,7 @@ test("noncanonical filename aliases cannot reach storage", async () => {
   process.env.BLOB_READ_WRITE_TOKEN = "synthetic";
   const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.png".toUpperCase();
   await memoryStore.createWalkBundle("owner", {
+    walkId: crypto.randomUUID(),
     photos: [{ url: `/api/files/${id}`, storage: "blob", mediaType: "image/png", caption: "alias" }],
     findings: [],
   });

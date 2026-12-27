@@ -41,6 +41,7 @@ const actionDraftSchema = z.object({
 });
 
 export const walkPayloadSchema = z.object({
+  submissionId: z.string().regex(/^[a-f0-9]{32}$/),
   siteId: z.string().min(1, "Choose a site."),
   walkedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use the walk date."),
   conductedBy: z.string().trim().min(2, "Who walked the site?").max(80),

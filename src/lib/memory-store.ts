@@ -16,7 +16,29 @@ import type {
   Walk,
 } from "@/lib/types";
 
-const globalStore = globalThis as unknown as { __hivis?: Dataset };
+const globalStore = globalThis as unknown as {
+  __hivis?: Dataset;
+  __hivisPending?: Map<string, Promise<Walk>>;
+};
+
+type SaveWalk = (orgId: string, input: NewWalkInput) => Promise<Walk>;
+
+function sharePendingSave(save: SaveWalk): SaveWalk {
+  const pending = globalStore.__hivisPending ??= new Map<string, Promise<Walk>>();
+  return async (orgId, input) => {
+    const key = JSON.stringify([orgId, input.walkId]);
+    const existing = pending.get(key);
+    if (existing) return clone(await existing);
+
+    const saving = save(orgId, input);
+    pending.set(key, saving);
+    try {
+      return await saving;
+    } finally {
+      pending.delete(key);
+    }
+  };
+}
 
 function state(): Dataset {
   if (!globalStore.__hivis) {
@@ -101,10 +123,13 @@ export const memoryStore = {
     );
   },
 
-  async createWalkBundle(orgId: string, input: NewWalkInput): Promise<Walk> {
+  createWalkBundle: sharePendingSave(async (orgId, input) => {
     const db = state();
     const now = new Date().toISOString();
-    const walkId = crypto.randomUUID();
+    const { walkId } = input;
+    const saved = db.walks.find((walk) => walk.orgId === orgId && walk.id === walkId);
+    if (saved) return clone(saved);
+    const uploaded = typeof input.photos === "function" ? await input.photos() : input.photos;
     const walk: Walk = {
       id: walkId,
       orgId,
@@ -119,7 +144,7 @@ export const memoryStore = {
       createdAt: now,
     };
     db.walks.push(walk);
-    const photoIds = input.photos.map((photo) => {
+    const photoIds = uploaded.map((photo) => {
       const photoId = crypto.randomUUID();
       db.photos.push({
         id: photoId,
@@ -182,7 +207,7 @@ export const memoryStore = {
       createdAt: now,
     });
     return clone(walk);
-  },
+  }),
 
   async updateAction(orgId: string, actionId: string, patch: ActionPatch): Promise<CorrectiveAction | null> {
     const db = state();

@@ -142,6 +142,7 @@ export type NewFindingInput = {
 };
 
 export type NewWalkInput = {
+  walkId: string;
   siteId: string;
   walkedOn: string;
   conductedBy: string;
@@ -150,7 +151,7 @@ export type NewWalkInput = {
   notes: string;
   summary: string;
   unreviewed: boolean;
-  photos: StoredPhoto[];
+  photos: StoredPhoto[] | (() => Promise<StoredPhoto[]>);
   findings: NewFindingInput[];
 };
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { saveWalk } from "@/lib/actions";
 import { CATEGORY_META, SEVERITY_META } from "@/lib/brand";
 import { shiftDate, todayIso } from "@/lib/dates";
@@ -44,6 +44,8 @@ export function WalkComposer({
   demo: boolean;
   basePath: string;
 }) {
+  const submissionId = useRef<string | null>(null);
+  const [retry, setRetry] = useState<FormData | null>(null);
   const [step, setStep] = useState(0);
   const [siteId, setSiteId] = useState(sites[0]?.id ?? "");
   const [walkedOn, setWalkedOn] = useState(todayIso());
@@ -158,14 +160,16 @@ export function WalkComposer({
       setError("Each finding needs an action and a crew lead.");
       return;
     }
-    setSaving(true);
-    setError("");
+    submissionId.current ??= Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+      byte.toString(16).padStart(2, "0"),
+    ).join("");
     const formData = new FormData();
     formData.set("demo", demo ? "1" : "0");
     formData.set("basePath", basePath);
     formData.set(
       "payload",
       JSON.stringify({
+        submissionId: submissionId.current,
         siteId,
         walkedOn,
         conductedBy: walker,
@@ -189,19 +193,39 @@ export function WalkComposer({
       }),
     );
     files.forEach((file) => formData.append("files", file));
+    await submit(formData);
+  }
+
+  async function submit(formData: FormData) {
+    setSaving(true);
+    setError("");
     try {
       const result = await saveWalk(formData);
-      if (result) setError(result.error);
+      if (result) {
+        setRetry(null);
+        setError(result.error);
+      }
     } catch (error) {
       if (isRedirect(error)) throw error;
-      setError("Save not confirmed. Check the daily log in another tab before trying again to avoid a duplicate.");
+      setRetry(formData);
     } finally {
       setSaving(false);
     }
   }
 
+  if (retry) {
+    return (
+      <section className="mx-auto grid max-w-md gap-4">
+        <p role="alert">We couldn’t confirm the save. Retry to open the saved walk or finish saving it.</p>
+        <button type="button" disabled={saving} className="h-10 rounded-lg bg-primary font-medium text-primary-foreground disabled:opacity-60" onClick={() => submit(retry)}>
+          {saving ? "Saving the walk…" : "Retry save"}
+        </button>
+      </section>
+    );
+  }
+
   return (
-    <div className="mx-auto grid max-w-4xl gap-6">
+    <div inert={saving} className="mx-auto grid max-w-4xl gap-6">
       <ol className="flex gap-2" aria-label="Walk steps">
         {STEPS.map((label, index) => (
           <li key={label} className={cn("rounded-full px-3 py-1 text-sm", index === step ? "bg-ink text-hivis" : "bg-muted text-muted-foreground")}>

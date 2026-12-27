@@ -1,5 +1,6 @@
 "use server";
 
+import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { DEMO_ORG_ID } from "@/lib/brand";
@@ -65,6 +66,12 @@ export async function saveWalk(formData: FormData): Promise<ActionResult | void>
   if (sizeError) return { ok: false, error: sizeError };
 
   const store = getStore({ memory: who.memory });
+  // Use the existing walk primary key to serialize retries within a company.
+  const walkId = createHash("sha256").update(`${who.orgId}:${parsed.data.submissionId}`).digest("hex");
+  if (await store.getWalk(who.orgId, walkId)) {
+    refresh();
+    redirect(`${base}/walks/${walkId}`);
+  }
   const site = await store.getSite(who.orgId, parsed.data.siteId);
   if (!site) return { ok: false, error: "That site is not on this company." };
   const crew = await store.listCrew(who.orgId);
@@ -78,12 +85,38 @@ export async function saveWalk(formData: FormData): Promise<ActionResult | void>
     if (finding.action && !isIsoDate(finding.action.dueOn)) return { ok: false, error: "Check the due dates." };
   }
 
-  const photos = [];
   for (const file of files) {
     const mediaType = file.type || "image/jpeg";
     if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(mediaType)) {
       return { ok: false, error: "Use JPEG, PNG, or WebP photos." };
     }
+  }
+
+  const totalBytes = files.reduce((total, file) => total + file.size, 0);
+  const unreviewedSummary = totalBytes > photoLimits.analyze
+    ? "Unreviewed walk: photos too large for analysis"
+    : "Unreviewed walk: photo analysis failed";
+  const walk = await store.createWalkBundle(who.orgId, {
+    walkId,
+    siteId: site.id,
+    walkedOn: parsed.data.walkedOn,
+    conductedBy: parsed.data.conductedBy,
+    weather: parsed.data.weather,
+    crewCount: parsed.data.crewCount,
+    notes: parsed.data.notes,
+    summary: parsed.data.unreviewed ? unreviewedSummary : parsed.data.summary,
+    unreviewed: parsed.data.unreviewed,
+    photos: () => uploadWalkPhotos(files),
+    findings: parsed.data.findings,
+  });
+  refresh();
+  redirect(`${base}/walks/${walk.id}`);
+}
+
+async function uploadWalkPhotos(files: File[]) {
+  const photos = [];
+  for (const file of files) {
+    const mediaType = file.type || "image/jpeg";
     const bytes = Buffer.from(await file.arrayBuffer());
     const stored = await storePhoto(bytes, mediaType);
     photos.push({
@@ -93,25 +126,7 @@ export async function saveWalk(formData: FormData): Promise<ActionResult | void>
       mediaType,
     });
   }
-
-  const totalBytes = files.reduce((total, file) => total + file.size, 0);
-  const unreviewedSummary = totalBytes > photoLimits.analyze
-    ? "Unreviewed walk: photos too large for analysis"
-    : "Unreviewed walk: photo analysis failed";
-  const walk = await store.createWalkBundle(who.orgId, {
-    siteId: site.id,
-    walkedOn: parsed.data.walkedOn,
-    conductedBy: parsed.data.conductedBy,
-    weather: parsed.data.weather,
-    crewCount: parsed.data.crewCount,
-    notes: parsed.data.notes,
-    summary: parsed.data.unreviewed ? unreviewedSummary : parsed.data.summary,
-    unreviewed: parsed.data.unreviewed,
-    photos,
-    findings: parsed.data.findings,
-  });
-  refresh();
-  redirect(`${base}/walks/${walk.id}`);
+  return photos;
 }
 
 export async function createSite(formData: FormData): Promise<ActionResult | void> {
