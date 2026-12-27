@@ -55,13 +55,53 @@ See `.env.example` for names. None are required to click through the sample comp
 
 ## Database
 
+For a **new** database:
+
 ```bash
 npm run db:generate
 npm run db:migrate
-npm run db:seed
 ```
 
-`db:seed` loads Ridge & Co. Builders (Harborline Apartments and Cedar Street Clinic) into `SEED_ORG_ID`. If `DATABASE_URL` is missing, the seed command exits without writing anything — the in-memory store already has that company.
+Optional, disposable demo only: `npm run db:seed` **deletes the target organization's records** before loading Ridge & Co. Builders (Harborline Apartments and Cedar Street Clinic) into `SEED_ORG_ID` (default: `org_demo_ridgeco`). Without `DATABASE_URL`, it writes nothing. Never seed during or after a restore.
+
+### Back up and restore local walk photos and records
+
+Use this for Postgres (`DATABASE_URL` set) and local disk (`BLOB_READ_WRITE_TOKEN` unset), not the in-memory demo or hosted photos. Postgres holds walks, daily logs and photo URLs. The bytes for `/api/files/<filename>` live in `data/uploads/<filename>` under the app's working directory.
+
+**Back up together.** Pause writes. For verification, privately record a walk's notes, daily log, photo URLs and the SHA-256 of each downloaded original. Stop the app and all other writers until both copies finish.
+
+Run from the app root in Bash with PostgreSQL tools, tar and sha256sum. Export `PGHOST`, `PGPORT`, `PGUSER` and `PGDATABASE` to match the local source in `DATABASE_URL`. Set `backup` to a new absolute directory outside the project on private backup storage.
+
+```bash
+(
+  set -eu
+  umask 077
+  mkdir "${backup:?}"
+  pg_dump -Fc -d "${PGDATABASE:?}" -f "$backup/records.dump"
+  tar -cf "$backup/photos.tar" data/uploads
+  cd "$backup"
+  sha256sum records.dump photos.tar > SHA256SUMS
+)
+```
+
+Keep the three files together. Stop on any error; never use a partial backup or mix dates.
+
+**Restore offline.** Use a clean copy of the same app version with no `data/uploads`. Set `backup` to the trusted backup directory and point the PostgreSQL tools at the local recovery server. The example creates a new database named `hivis_recovered`; use a role that can create it. Run from the clean app root as the app user:
+
+```bash
+(
+  set -eu
+  umask 077
+  (cd "${backup:?}" && sha256sum -c SHA256SUMS)
+  mkdir -p data
+  mkdir data/uploads
+  createdb -T template0 hivis_recovered
+  pg_restore --exit-on-error --no-owner --no-acl -d hivis_recovered "$backup/records.dump"
+  tar -xf "$backup/photos.tar"
+)
+```
+
+**Verify before reopening.** Point `DATABASE_URL` at `hivis_recovered`, leave Blob disabled and restart the app privately. In the original organization, compare a known walk's notes and linked daily log with the originals. Fetch its original photo URLs without browser cache and compare each download's SHA-256 with the source. A matching PDF alone doesn't verify photos. If a photo fails, check its exact filename and the app user's read access under `data/uploads` before allowing writes.
 
 ## Scripts
 
