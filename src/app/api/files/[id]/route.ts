@@ -16,8 +16,8 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
 
   const { id } = await context.params;
   const store = getStore({ memory: demo });
-  const photo = safeFileId(id) ? await store.getPhotoByUrl(orgId, photoUrl(id)) : null;
-  const file = photo && await readPhoto(id, photo.storage);
+  const storage = safeFileId(id) ? await store.getPhotoStorage(orgId, photoUrl(id)) : null;
+  const file = storage && await readPhoto(id, storage);
   if (!file) return NextResponse.json({ error: "Photo not found." }, { status: 404 });
   return new NextResponse(file.body, {
     headers: {

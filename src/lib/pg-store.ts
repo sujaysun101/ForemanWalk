@@ -111,13 +111,14 @@ export function createPostgresStore(): Store {
       return rows[0] ? asWalk(rows[0]) : null;
     },
 
-    async getPhotoByUrl(orgId, url) {
+    async getPhotoStorage(orgId, url) {
+      // Filtering by company first would hide conflicting claims on the same file.
       const rows = await database()
-        .select()
+        .select({ orgId: photos.orgId, storage: photos.storage })
         .from(photos)
-        .where(and(eq(photos.orgId, orgId), eq(photos.url, url)))
-        .limit(1);
-      return rows[0] ? asPhoto(rows[0]) : null;
+        .where(eq(photos.url, url))
+        .limit(2);
+      return rows.length === 1 && rows[0].orgId === orgId ? (rows[0].storage as PhotoStorage) : null;
     },
 
     async listPhotos(orgId, walkId) {

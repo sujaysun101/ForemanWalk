@@ -11,6 +11,7 @@ import type {
   FindingStatus,
   NewWalkInput,
   Photo,
+  PhotoStorage,
   Site,
   Walk,
 } from "@/lib/types";
@@ -67,9 +68,9 @@ export const memoryStore = {
     return walk ? clone(walk) : null;
   },
 
-  async getPhotoByUrl(orgId: string, url: string): Promise<Photo | null> {
-    const photo = state().photos.find((item) => item.orgId === orgId && item.url === url);
-    return photo ? clone(photo) : null;
+  async getPhotoStorage(orgId: string, url: string): Promise<PhotoStorage | null> {
+    const matches = state().photos.filter((photo) => photo.url === url);
+    return matches.length === 1 && matches[0].orgId === orgId ? matches[0].storage : null;
   },
 
   async listPhotos(orgId: string, walkId?: string): Promise<Photo[]> {
