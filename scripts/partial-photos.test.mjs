@@ -42,9 +42,16 @@ async function fixture(t) {
   return uploads;
 }
 
-test("a bad second photo leaves no files", async (t) => {
+test("invalid batches are rejected before the first upload", async (t) => {
   const uploads = await fixture(t);
-  assert.equal((await saveWalk(walk("text/plain"))).ok, false);
+  const invalid = walk("text/plain");
+  const oversized = walk();
+  oversized.append("files", new File([new Uint8Array(4_500_001)], "big.jpg", { type: "image/jpeg" }));
+  for (const data of [invalid, oversized]) {
+    const first = t.mock.method(data.get("files"), "arrayBuffer");
+    assert.equal((await saveWalk(data)).ok, false);
+    assert.equal(first.mock.callCount(), 0);
+  }
   assert.deepEqual(await readdir(uploads), []);
 });
 
@@ -56,8 +63,16 @@ test("a failed second read rolls back only this attempt before retry", async (t)
   t.mock.method(second, "arrayBuffer", async () => { throw new Error("read failed"); }, { times: 1 });
   await assert.rejects(saveWalk(data), /read failed/);
   assert.deepEqual(await readdir(uploads), ["existing.jpg"]);
-  await assert.rejects(saveWalk(data), /NEXT_REDIRECT/);
-  assert.equal((await readdir(uploads)).length, 3);
+  const firstRead = t.mock.method(data.get("files"), "arrayBuffer");
+  const secondRead = t.mock.method(second, "arrayBuffer");
+  const retry = () => assert.rejects(saveWalk(data), /NEXT_REDIRECT/);
+  await Promise.all([retry(), retry()]);
+  assert.equal(firstRead.mock.callCount(), 1);
+  assert.equal(secondRead.mock.callCount(), 1);
+  const files = await readdir(uploads);
+  assert.equal(files.length, 3);
+  const contents = await Promise.all(files.map((file) => readFile(join(uploads, file), "utf8")));
+  assert.deepEqual(contents.sort(), ["first", "keep", "second"]);
 });
 
 test("an existing destination cannot be overwritten or removed", async (t) => {
@@ -77,7 +92,9 @@ test("a lost commit response preserves both linked photos", async (t) => {
     await create(...args);
     throw new Error("response lost");
   });
-  await assert.rejects(saveWalk(walk()), /response lost/);
+  const data = walk();
+  await assert.rejects(saveWalk(data), /response lost/);
+  await assert.rejects(saveWalk(data), /NEXT_REDIRECT/);
   const urls = (await store.listPhotos(orgId)).map((photo) => photo.url);
   const files = await readdir(uploads);
   assert.equal(files.length, 2);

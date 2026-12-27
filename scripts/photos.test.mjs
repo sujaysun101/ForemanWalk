@@ -42,6 +42,7 @@ function read(id, orgId, cookie = false) {
 }
 
 test("local reads require the owning company, including in demo mode", async (t) => {
+  delete process.env.BLOB_READ_WRITE_TOKEN;
   const dir = await mkdtemp(join(tmpdir(), "photos-"));
   t.after(() => rm(dir, { recursive: true }));
   t.mock.method(process, "cwd", () => dir);
@@ -60,6 +61,8 @@ test("local reads require the owning company, including in demo mode", async (t)
 
 test("private Blob uploads use the same company check before fetching bytes", async () => {
   process.env.BLOB_READ_WRITE_TOKEN = "synthetic";
+  put.mock.resetCalls();
+  get.mock.resetCalls();
   const { id, url } = await save("owner");
   assert.equal(put.mock.calls[0].arguments[2].access, "private");
   assert.equal(url, `/api/files/${id}`);
@@ -68,4 +71,33 @@ test("private Blob uploads use the same company check before fetching bytes", as
   assert.equal(await (await read(id, "owner")).text(), bytes.toString());
   assert.equal(get.mock.calls[0].arguments[0], put.mock.calls[0].arguments[0]);
   assert.equal(get.mock.calls[0].arguments[1].access, "private");
+});
+
+test("duplicate destinations deny both companies before any Blob read", async () => {
+  process.env.BLOB_READ_WRITE_TOKEN = "synthetic";
+  const photo = await save("first");
+  await memoryStore.createWalkBundle("second", {
+    walkId: crypto.randomUUID(),
+    photos: [{ ...photo, mediaType: "image/png", caption: "duplicate" }], findings: [],
+  });
+  const before = get.mock.callCount();
+  const statuses = [];
+  for (const org of ["first", "second"]) {
+    statuses.push((await read(photo.id, org)).status);
+  }
+  assert.deepEqual(statuses, [404, 404]);
+  assert.equal(get.mock.callCount(), before);
+});
+
+test("noncanonical filename aliases cannot reach storage", async () => {
+  process.env.BLOB_READ_WRITE_TOKEN = "synthetic";
+  const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.png".toUpperCase();
+  await memoryStore.createWalkBundle("owner", {
+    walkId: crypto.randomUUID(),
+    photos: [{ url: `/api/files/${id}`, storage: "blob", mediaType: "image/png", caption: "alias" }],
+    findings: [],
+  });
+  const before = get.mock.callCount();
+  assert.equal((await read(id, "owner")).status, 404);
+  assert.equal(get.mock.callCount(), before);
 });

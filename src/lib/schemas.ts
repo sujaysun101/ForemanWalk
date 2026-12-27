@@ -41,6 +41,7 @@ const actionDraftSchema = z.object({
 });
 
 export const walkPayloadSchema = z.object({
+  submissionId: z.string().regex(/^[a-f0-9]{32}$/),
   siteId: z.string().min(1, "Choose a site."),
   walkedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use the walk date."),
   conductedBy: z.string().trim().min(2, "Who walked the site?").max(80),
@@ -48,6 +49,7 @@ export const walkPayloadSchema = z.object({
   crewCount: z.coerce.number().int().min(1).max(400),
   notes: z.string().trim().max(2000).default(""),
   summary: z.string().trim().min(3).max(600),
+  unreviewed: z.boolean().default(false),
   sample: z.boolean().default(false),
   findings: z
     .array(

@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { saveWalk } from "@/lib/actions";
 import { CATEGORY_META, SEVERITY_META } from "@/lib/brand";
 import { shiftDate, todayIso } from "@/lib/dates";
+import { photoError, photoSize, type photoLimits } from "@/lib/photo-limits";
 import type { Category, Severity } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -29,18 +30,22 @@ type Draft = {
 const STEPS = ["Details", "Photos", "Findings"];
 
 export function WalkComposer({
+  limits,
   sites,
   crew,
   conductedBy,
   demo,
   basePath,
 }: {
+  limits: typeof photoLimits;
   sites: SiteOption[];
   crew: CrewOption[];
   conductedBy: string;
   demo: boolean;
   basePath: string;
 }) {
+  const submissionId = useRef<string | null>(null);
+  const [retry, setRetry] = useState<FormData | null>(null);
   const [step, setStep] = useState(0);
   const [siteId, setSiteId] = useState(sites[0]?.id ?? "");
   const [walkedOn, setWalkedOn] = useState(todayIso());
@@ -54,6 +59,7 @@ export function WalkComposer({
   const [summary, setSummary] = useState("");
   const [sample, setSample] = useState(false);
   const [error, setError] = useState("");
+  const [analysisError, setAnalysisError] = useState("");
   const [reading, setReading] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -62,21 +68,33 @@ export function WalkComposer({
     return onSite.length ? onSite : crew.filter((member) => member.role === "crew_lead");
   }, [crew, siteId]);
 
-  function addFiles(list: FileList | null) {
-    if (!list) return;
-    const next = [...files, ...Array.from(list)].slice(0, 6);
+  const totalBytes = files.reduce((total, file) => total + file.size, 0);
+  const sizeError = photoError(files, limits);
+  const tooLargeToRead = totalBytes > limits.analyze;
+  const unreviewed = tooLargeToRead || Boolean(analysisError);
+
+  function updateFiles(next: File[]) {
+    if (next.length > 6) {
+      setError("Choose up to 6 photos. No new photos were added.");
+      return;
+    }
     previews.forEach((url) => URL.revokeObjectURL(url));
     setFiles(next);
     setPreviews(next.map((file) => URL.createObjectURL(file)));
+    setAnalysisError("");
+    setError("");
     setDrafts([]);
+    setSample(false);
     setSummary("");
   }
 
   async function readPhotos() {
+    if (sizeError || tooLargeToRead) return;
     if (!files.length) {
       setError("Add at least one photo.");
       return;
     }
+    setAnalysisError("");
     setReading(true);
     setError("");
     try {
@@ -92,15 +110,15 @@ export function WalkComposer({
         summary?: string;
         findings?: Array<Omit<Draft, "key" | "include" | "assigneeId" | "dueOn" | "actionTitle"> & { suggestedAction: string }>;
       };
-      if (!response.ok) {
-        setError(data.error || "The photos could not be read.");
+      if (!response.ok || !Array.isArray(data.findings)) {
+        setAnalysisError(data.error || "The photos could not be read.");
         return;
       }
       const assignee = leads[0]?.id ?? crew[0]?.id ?? "";
       setSample(Boolean(data.sample));
       setSummary(data.summary || "Walk recorded.");
       setDrafts(
-        (data.findings ?? []).map((finding, index) => ({
+        data.findings.map((finding, index) => ({
           key: `${index}-${finding.title}`,
           photoIndex: finding.photoIndex,
           category: finding.category,
@@ -118,42 +136,49 @@ export function WalkComposer({
       );
       setStep(2);
     } catch {
-      setError("The photos could not be read.");
+      setAnalysisError("The photos could not be read.");
     } finally {
       setReading(false);
     }
   }
 
   async function save() {
+    if (sizeError) {
+      setStep(1);
+      return;
+    }
     if (!siteId) {
       setError("Choose a site.");
       return;
     }
-    if (!crew.length) {
+    const kept = unreviewed ? [] : drafts.filter((draft) => draft.include);
+    if (kept.length && !crew.length) {
       setError("Add a crew lead before assigning actions.");
       return;
     }
-    const kept = drafts.filter((draft) => draft.include);
     if (kept.some((draft) => !draft.assigneeId || !draft.actionTitle.trim())) {
       setError("Each finding needs an action and a crew lead.");
       return;
     }
-    setSaving(true);
-    setError("");
+    submissionId.current ??= Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+      byte.toString(16).padStart(2, "0"),
+    ).join("");
     const formData = new FormData();
     formData.set("demo", demo ? "1" : "0");
     formData.set("basePath", basePath);
     formData.set(
       "payload",
       JSON.stringify({
+        submissionId: submissionId.current,
         siteId,
         walkedOn,
         conductedBy: walker,
         weather,
         crewCount,
         notes,
-        summary: summary || "Walk recorded with no open findings.",
-        sample,
+        summary: unreviewed ? "Unreviewed walk" : summary,
+        unreviewed,
+        sample: !unreviewed && sample,
         findings: kept.map((draft) => ({
           photoIndex: draft.photoIndex,
           category: draft.category,
@@ -168,19 +193,39 @@ export function WalkComposer({
       }),
     );
     files.forEach((file) => formData.append("files", file));
+    await submit(formData);
+  }
+
+  async function submit(formData: FormData) {
+    setSaving(true);
+    setError("");
     try {
       const result = await saveWalk(formData);
-      if (result) setError(result.error);
+      if (result) {
+        setRetry(null);
+        setError(result.error);
+      }
     } catch (error) {
       if (isRedirect(error)) throw error;
-      setError("The walk could not be saved.");
+      setRetry(formData);
     } finally {
       setSaving(false);
     }
   }
 
+  if (retry) {
+    return (
+      <section className="mx-auto grid max-w-md gap-4">
+        <p role="alert">We couldn’t confirm the save. Retry to open the saved walk or finish saving it.</p>
+        <button type="button" disabled={saving} className="h-10 rounded-lg bg-primary font-medium text-primary-foreground disabled:opacity-60" onClick={() => submit(retry)}>
+          {saving ? "Saving the walk…" : "Retry save"}
+        </button>
+      </section>
+    );
+  }
+
   return (
-    <div className="mx-auto grid max-w-4xl gap-6">
+    <div inert={saving} className="mx-auto grid max-w-4xl gap-6">
       <ol className="flex gap-2" aria-label="Walk steps">
         {STEPS.map((label, index) => (
           <li key={label} className={cn("rounded-full px-3 py-1 text-sm", index === step ? "bg-ink text-hivis" : "bg-muted text-muted-foreground")}>
@@ -235,33 +280,73 @@ export function WalkComposer({
         <section className="grid gap-4 rounded-2xl bg-card p-5 ring-1 ring-foreground/10">
           <label className="grid cursor-pointer gap-2 rounded-xl border border-dashed p-8 text-center">
             <span className="font-medium">Drop site photos or click to choose</span>
-            <span className="text-sm text-muted-foreground">Up to 6 JPEG, PNG, or WebP files. People should stay out of the frame when you can.</span>
+            <span className="text-sm text-muted-foreground">Up to 6 JPEG, PNG, or WebP photos. {photoSize(limits.perPhoto)} each, {photoSize(limits.save)} total. Keep people out of frame when possible.</span>
             <input
               className="sr-only"
               type="file"
               accept="image/jpeg,image/png,image/webp,image/gif"
+              disabled={reading || saving}
               multiple
-              onChange={(event) => addFiles(event.target.files)}
+              onChange={(event) => {
+                const input = event.currentTarget;
+                if (input.files?.length) updateFiles([...files, ...Array.from(input.files)]);
+                input.value = "";
+              }}
             />
           </label>
+          {files.length > 0 ? (
+            <div className="text-sm">
+              <p className="font-medium">{files.length} of 6 photos · {photoSize(totalBytes)} of {photoSize(limits.save)}</p>
+              {sizeError ? <p role="alert" className="mt-1 text-destructive">{sizeError}</p> : null}
+            </div>
+          ) : null}
           {previews.length ? (
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {previews.map((src, index) => (
                 <li key={src} className="overflow-hidden rounded-xl ring-1 ring-foreground/10">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- blob previews are not valid next/image sources */}
-                  <img src={src} alt={`Selected site photo ${index + 1}`} className="aspect-[4/3] w-full object-cover" />
+                  {files[index].size ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- blob previews are not valid next/image sources
+                    <img src={src} alt={`Selected site photo ${index + 1}`} className="aspect-[4/3] w-full object-cover" />
+                  ) : (
+                    <p className="grid aspect-[4/3] place-items-center bg-muted text-sm">Empty file</p>
+                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-x-1 px-2 text-xs">
+                    <span>{photoSize(files[index].size)}</span>
+                    <button
+                      type="button"
+                      className="min-h-10 font-medium underline underline-offset-2"
+                      disabled={reading || saving}
+                      aria-label={`Remove photo ${index + 1}: ${files[index].name}`}
+                      onClick={() => updateFiles(files.filter((_, i) => i !== index))}
+                    >
+                      Remove
+                    </button>
+                  </div>
                 </li>
               ))}
             </ul>
           ) : null}
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="h-10 rounded-lg border px-4 text-sm" onClick={() => setStep(0)}>
+            <button type="button" disabled={reading || saving} className="h-10 rounded-lg border px-4 text-sm" onClick={() => setStep(0)}>
               Back
             </button>
-            <button type="button" disabled={reading} className="h-10 rounded-lg bg-hivis px-4 text-sm font-medium text-ink disabled:opacity-60" onClick={readPhotos}>
-              {reading ? "Reading the site…" : "Read photos"}
-            </button>
+            {!sizeError && !tooLargeToRead ? (
+              <button type="button" disabled={reading || saving} className="h-10 rounded-lg bg-hivis px-4 text-sm font-medium text-ink disabled:opacity-60" onClick={readPhotos}>
+                {reading ? "Reading the site…" : analysisError ? "Retry analysis" : "Read photos"}
+              </button>
+            ) : null}
           </div>
+          {!sizeError && unreviewed ? (
+            <div className="grid gap-3 rounded-xl bg-muted p-4 text-sm">
+              <p role="alert" className="font-medium">
+                {tooLargeToRead ? `Analysis needs ${photoSize(limits.analyze)} or less. Remove photos or save unreviewed.` : analysisError}
+              </p>
+              <p>Selected photos and notes will be saved without findings. Check for hazards manually.</p>
+              <button type="button" disabled={saving} className="h-10 rounded-lg bg-primary font-medium text-primary-foreground disabled:opacity-60" onClick={save}>
+                {saving ? "Saving the walk…" : "Save unreviewed walk"}
+              </button>
+            </div>
+          ) : null}
         </section>
       ) : null}
 

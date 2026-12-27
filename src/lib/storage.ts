@@ -18,8 +18,8 @@ export function uploadDir(): string {
 }
 
 export function safeFileId(id: string): string | null {
-  if (!/^[a-zA-Z0-9.-]+$/.test(id) || id.includes("..")) return null;
-  return id;
+  const filename = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(jpg|png|webp|gif)$/;
+  return filename.test(id) ? id : null;
 }
 
 export function photoUrl(id: string): string {

@@ -1,6 +1,10 @@
 import { formatDay, shiftDate } from "@/lib/dates";
 import type { CorrectiveAction, Finding, Walk } from "@/lib/types";
 
+export function reviewNotice(count: number) {
+  return `${count} unreviewed ${count === 1 ? "walk" : "walks"}`;
+}
+
 export type FindingPoint = {
   date: string;
   label: string;
