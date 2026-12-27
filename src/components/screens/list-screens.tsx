@@ -279,9 +279,18 @@ export function WalkScreen({
       {walk.notes ? <p className="text-sm">{walk.notes}</p> : null}
       <ul className="grid gap-3 sm:grid-cols-2">
         {photos.map((photo) => (
-          <li key={photo.id} className="overflow-hidden rounded-2xl bg-card ring-1 ring-foreground/10">
-            <Image src={photo.url} alt={photo.caption} width={800} height={520} unoptimized className="aspect-[4/3] w-full object-cover" />
-            <p className="px-3 py-2 text-sm text-muted-foreground">{photo.caption}</p>
+          <li key={photo.id} className="min-w-0">
+            <a
+              href={photo.url}
+              aria-label={`View original: ${photo.caption}`}
+              className="block rounded-2xl bg-card p-2 ring-1 ring-foreground/10 hover:ring-foreground/30"
+            >
+              <Image src={photo.url} alt={photo.caption} width={800} height={520} unoptimized className="h-auto max-h-[48svh] w-full bg-muted object-contain" />
+              <span className="flex items-center justify-between gap-3 px-1 pt-2 text-sm">
+                <span className="wrap-anywhere text-muted-foreground">{photo.caption}</span>
+                <span className="shrink-0 font-medium underline underline-offset-4">View original</span>
+              </span>
+            </a>
           </li>
         ))}
       </ul>
