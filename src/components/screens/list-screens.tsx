@@ -282,7 +282,7 @@ export function WalkScreen({
       </ul>
       <ul className="grid gap-3">
         {findings.map((finding) => {
-          const action = data.actions.find((item) => item.findingId === finding.id);
+          const linked = data.actions.filter((item) => item.findingId === finding.id);
           return (
             <li key={finding.id} className="rounded-2xl bg-card p-4 ring-1 ring-foreground/10">
               <div className="flex flex-wrap items-center gap-2">
@@ -294,13 +294,19 @@ export function WalkScreen({
               <p className="mt-2 text-sm">{finding.description}</p>
               <p className="mt-2 text-sm"><span className="font-medium">In the frame: </span>{finding.boundingDescription}</p>
               <p className="mt-1 text-xs text-muted-foreground">{finding.oshaCategory}</p>
-              {action ? (
-                <p className="mt-3 text-sm">
+              {linked.map((action) => (
+                <p key={action.id} className="mt-3 text-sm">
                   {action.title} · {crewName.get(action.assigneeId)} · due {formatDay(action.dueOn)} · {action.status.replace("_", " ")}
                 </p>
-              ) : null}
+              ))}
               <div className="mt-3">
-                <FindingStatusButton id={finding.id} status={finding.status} demo={demo} />
+                {linked.some((action) => action.status !== "closed") ? (
+                  <p className="text-sm">
+                    Close all <Link className="font-medium underline underline-offset-4" href={appHref(basePath, "/actions")}>corrective actions</Link> before closing this finding.
+                  </p>
+                ) : (
+                  <FindingStatusButton id={finding.id} status={finding.status} demo={demo} />
+                )}
               </div>
             </li>
           );
