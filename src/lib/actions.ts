@@ -115,16 +115,22 @@ export async function saveWalk(formData: FormData): Promise<ActionResult | void>
 
 async function uploadWalkPhotos(files: File[]) {
   const photos = [];
-  for (const file of files) {
-    const mediaType = file.type || "image/jpeg";
-    const bytes = Buffer.from(await file.arrayBuffer());
-    const stored = await storePhoto(bytes, mediaType);
-    photos.push({
-      url: stored.url,
-      storage: stored.storage,
-      caption: file.name || "Site photo",
-      mediaType,
-    });
+  const rollback: Array<() => Promise<void>> = [];
+  try {
+    for (const file of files) {
+      const mediaType = file.type || "image/jpeg";
+      const bytes = Buffer.from(await file.arrayBuffer());
+      const stored = await storePhoto(bytes, mediaType, rollback);
+      photos.push({
+        url: stored.url,
+        storage: stored.storage,
+        caption: file.name || "Site photo",
+        mediaType,
+      });
+    }
+  } catch (error) {
+    await Promise.allSettled(rollback.map((remove) => remove()));
+    throw error;
   }
   return photos;
 }

@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, unlink } from "node:fs/promises";
 import path from "node:path";
 import type { PhotoStorage } from "@/lib/types";
 
@@ -26,21 +26,36 @@ export function photoUrl(id: string): string {
   return `/api/files/${id}`;
 }
 
-export async function storePhoto(bytes: Buffer, mediaType: string): Promise<{ url: string; storage: PhotoStorage; id: string }> {
+export async function storePhoto(
+  bytes: Buffer,
+  mediaType: string,
+  rollback?: Array<() => Promise<void>>,
+): Promise<{ url: string; storage: PhotoStorage; id: string }> {
   const id = `${crypto.randomUUID()}.${extensionFor(mediaType)}`;
   const url = photoUrl(id);
-  if (process.env.BLOB_READ_WRITE_TOKEN) {
-    const { put } = await import("@vercel/blob");
-    await put(`walks/${id}`, bytes, {
+  const token = process.env.BLOB_READ_WRITE_TOKEN;
+  if (token) {
+    const { put, del } = await import("@vercel/blob");
+    const key = `walks/${id}`;
+    const { etag } = await put(key, bytes, {
       access: "private",
+      allowOverwrite: false,
       contentType: mediaType,
-      token: process.env.BLOB_READ_WRITE_TOKEN,
+      token,
     });
+    rollback?.push(async () => del(key, { token, ifMatch: etag }));
     return { url, storage: "blob", id };
   }
   const dir = uploadDir();
   await mkdir(dir, { recursive: true });
-  await writeFile(path.join(dir, id), bytes);
+  const destination = path.join(dir, id);
+  const handle = await open(destination, "wx");
+  rollback?.push(() => unlink(destination));
+  try {
+    await handle.writeFile(bytes);
+  } finally {
+    await handle.close();
+  }
   return { url, storage: "local", id };
 }
 
