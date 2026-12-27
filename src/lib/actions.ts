@@ -7,7 +7,7 @@ import { isIsoDate, todayIso } from "@/lib/dates";
 import { crewFormSchema, firstZodMessage, siteFormSchema, walkPayloadSchema } from "@/lib/schemas";
 import { demoCookieAllowed, getAppSession } from "@/lib/session";
 import { storePhoto } from "@/lib/storage";
-import { photoLimits } from "@/lib/photo-limits";
+import { photoError, photoLimits } from "@/lib/photo-limits";
 import { getStore } from "@/lib/store";
 import type { ActionStatus, CrewRole, FindingStatus } from "@/lib/types";
 
@@ -52,9 +52,17 @@ export async function saveWalk(formData: FormData): Promise<ActionResult | void>
   const parsed = walkPayloadSchema.safeParse(payload);
   if (!parsed.success) return { ok: false, error: firstZodMessage(parsed.error) };
 
-  const files = formData.getAll("files").filter((item): item is File => item instanceof File && item.size > 0);
+  if (parsed.data.unreviewed && parsed.data.findings.length) {
+    return { ok: false, error: "An unreviewed walk cannot include findings or assignments." };
+  }
+
+  const files = formData.getAll("files");
+  if (!files.every((item) => item instanceof File)) return { ok: false, error: "Choose a valid file for each photo." };
   if (!files.length) return { ok: false, error: "Add at least one photo." };
   if (files.length > 6) return { ok: false, error: "A walk can take up to 6 photos." };
+
+  const sizeError = photoError(files, photoLimits);
+  if (sizeError) return { ok: false, error: sizeError };
 
   const store = getStore({ memory: who.memory });
   const site = await store.getSite(who.orgId, parsed.data.siteId);
@@ -68,12 +76,6 @@ export async function saveWalk(formData: FormData): Promise<ActionResult | void>
       return { ok: false, error: "Assign each action to someone on the crew." };
     }
     if (finding.action && !isIsoDate(finding.action.dueOn)) return { ok: false, error: "Check the due dates." };
-  }
-
-  const totalBytes = files.reduce((total, file) => total + file.size, 0);
-  if (totalBytes > photoLimits.save) return { ok: false, error: `Keep the selection within ${photoLimits.save / 1_000_000} MB.` };
-  if (files.some((file) => file.size > photoLimits.perPhoto)) {
-    return { ok: false, error: `Each photo must be at most ${photoLimits.perPhoto / 1_000_000} MB.` };
   }
 
   const photos = [];
@@ -92,6 +94,7 @@ export async function saveWalk(formData: FormData): Promise<ActionResult | void>
     });
   }
 
+  const totalBytes = files.reduce((total, file) => total + file.size, 0);
   const unreviewedSummary = totalBytes > photoLimits.analyze
     ? "Unreviewed walk: photos too large for analysis"
     : "Unreviewed walk: photo analysis failed";

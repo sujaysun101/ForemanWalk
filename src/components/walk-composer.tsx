@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { saveWalk } from "@/lib/actions";
 import { CATEGORY_META, SEVERITY_META } from "@/lib/brand";
 import { shiftDate, todayIso } from "@/lib/dates";
-import type { photoLimits } from "@/lib/photo-limits";
+import { photoError, photoSize, type photoLimits } from "@/lib/photo-limits";
 import type { Category, Severity } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -26,10 +26,6 @@ type Draft = {
   dueOn: string;
   actionTitle: string;
 };
-
-function photoSize(bytes: number) {
-  return `${Math.ceil(bytes / 10_000) / 100} MB`;
-}
 
 const STEPS = ["Details", "Photos", "Findings"];
 
@@ -71,12 +67,7 @@ export function WalkComposer({
   }, [crew, siteId]);
 
   const totalBytes = files.reduce((total, file) => total + file.size, 0);
-  const oversized = files.findIndex((file) => file.size > limits.perPhoto);
-  const sizeError = oversized >= 0
-    ? `Photo ${oversized + 1} exceeds ${photoSize(limits.perPhoto)}. Remove it or choose a smaller file.`
-    : totalBytes > limits.save
-      ? `Remove photos to stay within ${photoSize(limits.save)}. Your notes will stay here.`
-      : "";
+  const sizeError = photoError(files, limits);
   const tooLargeToRead = totalBytes > limits.analyze;
   const unreviewed = tooLargeToRead || Boolean(analysisError);
 
@@ -289,8 +280,12 @@ export function WalkComposer({
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {previews.map((src, index) => (
                 <li key={src} className="overflow-hidden rounded-xl ring-1 ring-foreground/10">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- blob previews are not valid next/image sources */}
-                  <img src={src} alt={`Selected site photo ${index + 1}`} className="aspect-[4/3] w-full object-cover" />
+                  {files[index].size ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- blob previews are not valid next/image sources
+                    <img src={src} alt={`Selected site photo ${index + 1}`} className="aspect-[4/3] w-full object-cover" />
+                  ) : (
+                    <p className="grid aspect-[4/3] place-items-center bg-muted text-sm">Empty file</p>
+                  )}
                   <div className="flex flex-wrap items-center justify-between gap-x-1 px-2 text-xs">
                     <span>{photoSize(files[index].size)}</span>
                     <button
