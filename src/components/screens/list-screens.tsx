@@ -5,6 +5,7 @@ import { ActionStatusSelect, FindingStatusButton } from "@/components/controls";
 import { ROLE_LABEL, appHref } from "@/lib/brand";
 import { formatDay, formatLong, isOverdue, shiftDate } from "@/lib/dates";
 import type { OrgData } from "@/lib/load";
+import { reviewNotice } from "@/lib/metrics";
 
 export function SitesScreen({ data, basePath }: { data: OrgData; basePath: string }) {
   return (
@@ -20,6 +21,7 @@ export function SitesScreen({ data, basePath }: { data: OrgData; basePath: strin
       </div>
       <ul className="mt-6 grid gap-3">
         {data.sites.map((site) => {
+          const pending = data.walks.filter((walk) => walk.siteId === site.id && walk.unreviewed).length;
           const open = data.findings.filter((finding) => finding.siteId === site.id && finding.status === "open").length;
           return (
             <li key={site.id}>
@@ -32,6 +34,7 @@ export function SitesScreen({ data, basePath }: { data: OrgData; basePath: strin
                   <p className="text-sm">{open} open</p>
                 </div>
                 <p className="mt-2 text-sm">{site.phase}</p>
+                {pending > 0 ? <p className="mt-2 text-sm font-medium">{reviewNotice(pending)}</p> : null}
               </Link>
             </li>
           );
@@ -217,11 +220,13 @@ export function ReportsScreen({
 
 function ReportPreview({ data, siteId, from, to, slug }: { data: OrgData; siteId: string; from: string; to: string; slug: string }) {
   const walks = data.walks.filter((walk) => walk.siteId === siteId && walk.walkedOn >= from && walk.walkedOn <= to);
+  const pending = walks.filter((walk) => walk.unreviewed).length;
   const walkIds = new Set(walks.map((walk) => walk.id));
   const findings = data.findings.filter((finding) => walkIds.has(finding.walkId));
   return (
     <div className="rounded-xl bg-muted/60 p-4">
-      <p className="font-medium">{walks.length} walks · {findings.length} findings in the last 30 days</p>
+      <p className="font-medium">{walks.length} {walks.length === 1 ? "walk" : "walks"} · {findings.length} {findings.length === 1 ? "finding" : "findings"} in this period</p>
+      {pending > 0 ? <p className="mt-2 text-sm font-medium">{reviewNotice(pending)} · Check for hazards manually.</p> : null}
       <ul className="mt-3 space-y-2">
         {findings.slice(0, 4).map((finding) => (
           <li key={finding.id} className="flex flex-wrap items-center gap-2 text-sm">

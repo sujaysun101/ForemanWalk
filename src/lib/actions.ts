@@ -93,7 +93,8 @@ export async function saveWalk(formData: FormData): Promise<ActionResult | void>
     weather: parsed.data.weather,
     crewCount: parsed.data.crewCount,
     notes: parsed.data.notes,
-    summary: parsed.data.summary,
+    summary: parsed.data.unreviewed ? "Unreviewed walk: photo analysis failed" : parsed.data.summary,
+    unreviewed: parsed.data.unreviewed,
     photos,
     findings: parsed.data.findings,
   });

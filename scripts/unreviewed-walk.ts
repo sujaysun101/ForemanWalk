@@ -37,11 +37,20 @@ async function main() {
     assert.ok(src);
     assert.deepEqual(await (await page.request.get(new URL(src, base).href)).body(), png);
     assert.equal(await page.getByText(/Sample reading/).count(), 0);
+    const siteSlug = (await page.locator('main a[href*="/sites/"]').first().getAttribute("href"))?.split("/").pop();
+    assert.ok(siteSlug);
     const path = new URL(page.url()).pathname;
     await page.goto(`${base}/log`);
     const entry = page.getByRole("listitem").filter({ has: page.locator(`a[href="${path}"]`) });
     await entry.getByRole("heading", { name: /Unreviewed/i }).waitFor();
     await entry.getByText(notes, { exact: true }).waitFor();
+    for (const screen of ["/dashboard", "/sites/" + siteSlug]) {
+      await page.goto(base + screen);
+      const link = page.locator("section").filter({ hasText: /unreviewed walk/i }).locator(`a[href="${path}"]`);
+      assert.ok(await link.isVisible(), `Missing unreviewed walk on ${screen}`);
+    }
+    await page.goto(`${base}/reports?site=${siteSlug}`);
+    assert.match(await page.locator("main").innerText(), /unreviewed/i);
     console.log("429: unreviewed walk and log saved with original photo and notes, no stale findings");
   } finally {
     await browser.close();

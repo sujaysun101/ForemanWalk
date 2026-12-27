@@ -156,7 +156,8 @@ export function WalkComposer({
         weather,
         crewCount,
         notes,
-        summary: analysisError ? "Unreviewed walk: photo analysis failed" : summary,
+        summary: analysisError ? "Unreviewed walk" : summary,
+        unreviewed: Boolean(analysisError),
         sample: !analysisError && sample,
         findings: kept.map((draft) => ({
           photoIndex: draft.photoIndex,

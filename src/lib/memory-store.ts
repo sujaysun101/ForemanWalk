@@ -109,6 +109,7 @@ export const memoryStore = {
       crewCount: input.crewCount,
       notes: input.notes,
       summary: input.summary,
+      unreviewed: input.unreviewed,
       createdAt: now,
     };
     db.walks.push(walk);

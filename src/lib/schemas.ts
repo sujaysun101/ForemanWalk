@@ -48,6 +48,7 @@ export const walkPayloadSchema = z.object({
   crewCount: z.coerce.number().int().min(1).max(400),
   notes: z.string().trim().max(2000).default(""),
   summary: z.string().trim().min(3).max(600),
+  unreviewed: z.boolean().default(false),
   sample: z.boolean().default(false),
   findings: z
     .array(

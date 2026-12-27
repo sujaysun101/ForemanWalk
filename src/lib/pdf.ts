@@ -1,6 +1,7 @@
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { CATEGORY_META, SEVERITY_META } from "@/lib/brand";
 import { formatLong, isOverdue } from "@/lib/dates";
+import { reviewNotice } from "@/lib/metrics";
 import type { CorrectiveAction, CrewMember, Finding, Site, Walk } from "@/lib/types";
 
 type ReportInput = {
@@ -104,9 +105,19 @@ export async function buildSafetyReport(input: ReportInput): Promise<Uint8Array>
     y -= 16;
   };
 
+  const unreviewed = input.walks.filter((walk) => walk.unreviewed).length;
+  if (unreviewed) {
+    page.drawRectangle({ x: 40, y: y - 12, width: 532, height: 32, color: hivis });
+    page.drawText(`${reviewNotice(unreviewed)}: photo analysis failed. Check for hazards manually.`, {
+      x: 48, y, size: 10, font: bold, color: ink,
+    });
+    y -= 36;
+  }
+
   section("Findings");
   if (!input.findings.length) {
-    page.drawText("No findings in this date range.", { x: 40, y, size: 10, font: regular, color: muted });
+    const message = unreviewed ? "No findings recorded. Review is incomplete." : "No findings in this date range.";
+    page.drawText(message, { x: 40, y, size: 10, font: regular, color: muted });
     y -= 20;
   }
   for (const finding of input.findings) {

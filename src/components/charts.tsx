@@ -7,7 +7,7 @@ import type { FindingPoint } from "@/lib/metrics";
 export function FindingsChart({ data, height = 240 }: { data: FindingPoint[]; height?: number }) {
   const empty = data.every((point) => point.total === 0);
   if (empty) {
-    return <p className="text-sm text-muted-foreground">No findings in this window yet. A walk will start the chart.</p>;
+    return <p className="text-sm text-muted-foreground">No findings recorded in this period.</p>;
   }
   return (
     <div className="w-full" style={{ height }}>
