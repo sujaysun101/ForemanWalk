@@ -34,7 +34,7 @@ export const analysisOutputSchema = z.object({
   findings: z.array(findingOutputSchema).max(8),
 });
 
-const actionDraftSchema = z.object({
+export const actionDraftSchema = z.object({
   title: z.string().trim().min(3).max(240),
   assigneeId: z.string().min(1),
   dueOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a due date."),
@@ -61,6 +61,7 @@ export const walkPayloadSchema = z.object({
         boundingDescription: z.string().trim().min(3).max(300),
         oshaCategory: z.string().trim().min(3).max(180),
         sample: z.boolean().default(false),
+        suggestedAction: findingOutputSchema.shape.suggestedAction.optional(),
         action: actionDraftSchema.nullable(),
       }),
     )

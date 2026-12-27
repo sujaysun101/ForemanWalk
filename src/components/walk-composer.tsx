@@ -61,10 +61,7 @@ export function WalkComposer({
   const [reading, setReading] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const leads = useMemo(() => {
-    const onSite = crew.filter((member) => member.role === "crew_lead" && (member.siteId === siteId || !member.siteId));
-    return onSite.length ? onSite : crew.filter((member) => member.role === "crew_lead");
-  }, [crew, siteId]);
+  const leads = useMemo(() => crew.filter((member) => member.role === "crew_lead"), [crew]);
 
   const totalBytes = files.reduce((total, file) => total + file.size, 0);
   const sizeError = photoError(files, limits);
@@ -112,7 +109,8 @@ export function WalkComposer({
         setAnalysisError(data.error || "The photos could not be read.");
         return;
       }
-      const assignee = leads[0]?.id ?? crew[0]?.id ?? "";
+      const preferred = leads.find((member) => member.siteId === siteId || !member.siteId);
+      const assignee = preferred?.id ?? leads[0]?.id ?? "";
       setSample(Boolean(data.sample));
       setSummary(data.summary || "Walk recorded.");
       setDrafts(
@@ -150,11 +148,7 @@ export function WalkComposer({
       return;
     }
     const kept = unreviewed ? [] : drafts.filter((draft) => draft.include);
-    if (kept.length && !crew.length) {
-      setError("Add a crew lead before assigning actions.");
-      return;
-    }
-    if (kept.some((draft) => !draft.assigneeId || !draft.actionTitle.trim())) {
+    if (leads.length && kept.some((draft) => !draft.actionTitle.trim() || !leads.some((lead) => lead.id === draft.assigneeId))) {
       setError("Each finding needs an action and a crew lead.");
       return;
     }
@@ -184,7 +178,10 @@ export function WalkComposer({
           boundingDescription: draft.boundingDescription,
           oshaCategory: draft.oshaCategory,
           sample: draft.sample,
-          action: { title: draft.actionTitle, assigneeId: draft.assigneeId, dueOn: draft.dueOn },
+          suggestedAction: leads.length ? undefined : draft.actionTitle,
+          action: leads.length
+            ? { title: draft.actionTitle, assigneeId: draft.assigneeId, dueOn: draft.dueOn }
+            : null,
         })),
       }),
     );
@@ -336,6 +333,11 @@ export function WalkComposer({
             <p className="rounded-xl bg-card px-4 py-3 text-sm ring-1 ring-foreground/10">{summary}</p>
           )}
           {!drafts.length ? <p className="text-sm text-muted-foreground">No findings were returned. You can still save the walk.</p> : null}
+          {!leads.length && drafts.length > 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No crew leads available. Findings you keep will be saved without corrective actions.
+            </p>
+          ) : null}
           {drafts.map((draft, index) => (
             <article key={draft.key} className={cn("grid gap-3 rounded-2xl bg-card p-4 ring-1 ring-foreground/10", !draft.include && "opacity-50")}>
               <div className="flex flex-wrap items-center gap-2">
@@ -374,24 +376,28 @@ export function WalkComposer({
                     ))}
                   </select>
                 </label>
-                <label className="grid gap-1 text-sm font-medium sm:col-span-2">
-                  Corrective action
-                  <input className="field" value={draft.actionTitle} onChange={(event) => updateDraft(setDrafts, index, { actionTitle: event.target.value })} />
-                </label>
-                <label className="grid gap-1 text-sm font-medium">
-                  Crew lead
-                  <select className="field" value={draft.assigneeId} onChange={(event) => updateDraft(setDrafts, index, { assigneeId: event.target.value })}>
-                    {crew.map((member) => (
-                      <option key={member.id} value={member.id}>
-                        {member.name} · {member.trade}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="grid gap-1 text-sm font-medium">
-                  Due
-                  <input className="field" type="date" value={draft.dueOn} onChange={(event) => updateDraft(setDrafts, index, { dueOn: event.target.value })} />
-                </label>
+                {leads.length ? (
+                  <>
+                    <label className="grid gap-1 text-sm font-medium sm:col-span-2">
+                      Corrective action
+                      <input className="field" value={draft.actionTitle} onChange={(event) => updateDraft(setDrafts, index, { actionTitle: event.target.value })} />
+                    </label>
+                    <label className="grid gap-1 text-sm font-medium">
+                      Crew lead
+                      <select className="field" value={draft.assigneeId} onChange={(event) => updateDraft(setDrafts, index, { assigneeId: event.target.value })}>
+                        {leads.map((member) => (
+                          <option key={member.id} value={member.id}>
+                            {member.name} · {member.trade}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="grid gap-1 text-sm font-medium">
+                      Due
+                      <input className="field" type="date" value={draft.dueOn} onChange={(event) => updateDraft(setDrafts, index, { dueOn: event.target.value })} />
+                    </label>
+                  </>
+                ) : null}
               </div>
             </article>
           ))}

@@ -15,6 +15,13 @@
       "when": 1798348022439,
       "tag": "0001_unreviewed_walk",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798396087287,
+      "tag": "0002_deferred_action_suggestion",
+      "breakpoints": true
     }
   ]
 }

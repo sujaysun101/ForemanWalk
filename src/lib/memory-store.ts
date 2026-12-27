@@ -101,6 +101,23 @@ export const memoryStore = {
     );
   },
 
+  async assignFinding(
+    orgId: string,
+    findingId: string,
+    draft: Pick<CorrectiveAction, "title" | "assigneeId" | "dueOn">,
+  ): Promise<boolean> {
+    const db = state();
+    const finding = db.findings.find((row) => row.orgId === orgId && row.id === findingId);
+    if (!finding || finding.status !== "open") return false;
+    if (db.actions.some((row) => row.orgId === orgId && row.findingId === findingId)) return false;
+    if (!db.crew.some((row) => row.orgId === orgId && row.id === draft.assigneeId && row.role === "crew_lead")) return false;
+    db.actions.push({
+      ...draft, id: crypto.randomUUID(), orgId, siteId: finding.siteId, findingId,
+      status: "open", closedOn: null, note: "", createdAt: new Date().toISOString(),
+    });
+    return true;
+  },
+
   async createWalkBundle(orgId: string, input: NewWalkInput): Promise<Walk> {
     const db = state();
     const now = new Date().toISOString();
@@ -149,6 +166,7 @@ export const memoryStore = {
         description: finding.description,
         boundingDescription: finding.boundingDescription,
         oshaCategory: finding.oshaCategory,
+        suggestedAction: finding.suggestedAction ?? null,
         status: "open",
         sample: finding.sample,
         createdAt: now,
