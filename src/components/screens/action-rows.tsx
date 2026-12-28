@@ -1,24 +1,15 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useLocalDate } from "./local-date";
 import { StatusBadge } from "@/components/badges";
 import { ActionStatusSelect } from "@/components/controls";
-import { isOverdue, todayIso } from "@/lib/dates";
+import { isOverdue } from "@/lib/dates";
 import type { ActionStatus } from "@/lib/types";
-
-function watchDate(refresh: () => void) {
-  const timer = window.setInterval(refresh, 30_000);
-  window.addEventListener("focus", refresh);
-  return () => {
-    window.clearInterval(timer);
-    window.removeEventListener("focus", refresh);
-  };
-}
 
 type Row = { id: string; status: ActionStatus; dueOn: string; title: string; details: string };
 
 export function ActionRows({ actions, status, demo }: { actions: Row[]; status?: string; demo: boolean }) {
-  const today = useSyncExternalStore(watchDate, todayIso, () => "");
+  const today = useLocalDate();
   if (!today && (status === "today" || status === "overdue")) {
     return <p role="status">Checking local date…</p>;
   }

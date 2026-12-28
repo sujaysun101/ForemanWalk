@@ -4,7 +4,8 @@ import { CategoryBadge, SeverityBadge, StatusBadge } from "@/components/badges";
 import { ActionsChart, ChartLegend, FindingsChart } from "@/components/charts";
 import { UnreviewedWalks } from "@/components/unreviewed-walks";
 import { appHref } from "@/lib/brand";
-import { formatDay, formatLong, isOverdue } from "@/lib/dates";
+import { OverdueLabel } from "./local-date";
+import { formatDay, formatLong } from "@/lib/dates";
 import type { OrgData } from "@/lib/load";
 import { actionSplit, findingsSeries } from "@/lib/metrics";
 import type { Site } from "@/lib/types";
@@ -107,7 +108,7 @@ export function SiteScreen({ site, data, basePath }: { site: Site; data: OrgData
                   <p className="text-sm text-muted-foreground">
                     {finding.oshaCategory}
                     {action ? ` · ${crewName.get(action.assigneeId) ?? "Unassigned"} · due ${formatDay(action.dueOn)}` : ""}
-                    {action && isOverdue(action.dueOn, action.status) ? " · overdue" : ""}
+                    {action && <OverdueLabel dueOn={action.dueOn} status={action.status} />}
                   </p>
                 </div>
                 <Link href={appHref(basePath, `/walks/${finding.walkId}`)} className="text-sm font-medium underline-offset-4 hover:underline">
