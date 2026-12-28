@@ -3,7 +3,8 @@ import { ChartLegend, FindingsChart } from "@/components/charts";
 import { ImportSampleButton } from "@/components/controls";
 import { UnreviewedWalks } from "@/components/unreviewed-walks";
 import { appHref } from "@/lib/brand";
-import { formatDay, isOverdue } from "@/lib/dates";
+import { OverdueCount, OverdueLabel } from "./local-date";
+import { formatDay } from "@/lib/dates";
 import type { OrgData } from "@/lib/load";
 import { findingsSeries } from "@/lib/metrics";
 
@@ -37,7 +38,6 @@ export function DashboardScreen({
   }
 
   const openActions = data.actions.filter((action) => action.status !== "closed");
-  const overdue = openActions.filter((action) => isOverdue(action.dueOn, action.status));
   const openFindings = data.findings.filter((finding) => finding.status === "open");
   const series = findingsSeries(data.findings, data.walks, 14);
   const crewName = new Map(data.crew.map((member) => [member.id, member.name]));
@@ -66,7 +66,7 @@ export function DashboardScreen({
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Open findings" value={openFindings.length} />
         <Stat label="Open actions" value={openActions.length} />
-        <Stat label="Overdue" value={overdue.length} />
+        <Stat label="Overdue" value={<OverdueCount openDueDates={openActions.map((action) => action.dueOn)} />} />
         <Stat label="Walks on file" value={data.walks.length} />
       </div>
 
@@ -113,7 +113,7 @@ export function DashboardScreen({
                   <p className="text-muted-foreground">
                     {crewName.get(action.assigneeId) ?? "Unassigned"} · due {formatDay(action.dueOn)}
                     {site ? ` · ${site.name}` : ""}
-                    {isOverdue(action.dueOn, action.status) ? " · overdue" : ""}
+                    <OverdueLabel dueOn={action.dueOn} status={action.status} />
                   </p>
                 </li>
               );
@@ -129,7 +129,7 @@ export function DashboardScreen({
   );
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
+function Stat({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="rounded-2xl bg-card px-4 py-3 ring-1 ring-foreground/10">
       <p className="text-sm text-muted-foreground">{label}</p>
