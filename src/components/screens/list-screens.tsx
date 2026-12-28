@@ -1,9 +1,10 @@
 import Image from "next/image";
 import Link from "next/link";
 import { CategoryBadge, SeverityBadge, StatusBadge } from "@/components/badges";
-import { ActionStatusSelect, FindingStatusButton } from "@/components/controls";
+import { FindingStatusButton } from "@/components/controls";
+import { ActionRows } from "./action-rows";
 import { ROLE_LABEL, appHref } from "@/lib/brand";
-import { formatDay, formatLong, isOverdue, shiftDate } from "@/lib/dates";
+import { formatDay, formatLong, shiftDate } from "@/lib/dates";
 import type { OrgData } from "@/lib/load";
 import { reviewNotice } from "@/lib/metrics";
 
@@ -72,8 +73,7 @@ export function ActionsScreen({
     if (site && action.siteId !== site.id) return false;
     if (status === "open") return action.status !== "closed";
     if (status === "closed") return action.status === "closed";
-    if (status === "overdue") return isOverdue(action.dueOn, action.status);
-    if (status === "today") return action.status !== "closed" && action.dueOn === shiftDate(0);
+    if (status === "overdue" || status === "today") return action.status !== "closed";
     return true;
   }).sort((a, b) => {
     const closedLast = Number(a.status === "closed") - Number(b.status === "closed");
@@ -108,24 +108,14 @@ export function ActionsScreen({
           );
         })}
       </div>
-      <ul className="mt-4 grid gap-3">
-        {rows.map((action) => (
-          <li key={action.id} className="grid gap-3 rounded-2xl bg-card p-4 ring-1 ring-foreground/10 sm:grid-cols-[1fr_180px]">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <StatusBadge status={action.status} />
-                {isOverdue(action.dueOn, action.status) ? <span className="text-xs font-medium text-destructive">Overdue</span> : null}
-              </div>
-              <p className="mt-2 font-medium">{action.title}</p>
-              <p className="text-sm text-muted-foreground">
-                {findingTitle.get(action.findingId)} · {siteName.get(action.siteId)} · {crewName.get(action.assigneeId) ?? "Unassigned"} · due {formatDay(action.dueOn)}
-              </p>
-            </div>
-            <ActionStatusSelect id={action.id} status={action.status} demo={demo} />
-          </li>
-        ))}
-        {!rows.length ? <li className="text-sm text-muted-foreground">No actions in this view.</li> : null}
-      </ul>
+      <ActionRows status={status} demo={demo} actions={rows.map((action) => ({
+        id: action.id,
+        title: action.title,
+        status: action.status,
+        dueOn: action.dueOn,
+        details: [findingTitle.get(action.findingId), siteName.get(action.siteId),
+          crewName.get(action.assigneeId) ?? "Unassigned", `due ${formatDay(action.dueOn)}`].join(" · "),
+      }))} />
     </div>
   );
 }
