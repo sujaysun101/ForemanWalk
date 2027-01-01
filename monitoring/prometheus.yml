@@ -1,0 +1,8 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: plumb-api
+    static_configs:
+      - targets: ["plumb-api:8081"]
+    metrics_path: /metrics
